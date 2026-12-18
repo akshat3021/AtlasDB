@@ -254,6 +254,41 @@ def ttl(program):
             require(c.command("EXISTS",b"keep")==("OK",[b"0"]),"immediate removal")
 
 
+def stress(program):
+    # Eight simultaneous workers, disjoint binary keys, expiry/recreation and
+    # buffered process-only recovery. This is correctness, not a timing test.
+    with tempfile.TemporaryDirectory(prefix="atlas-stress-") as directory:
+        opts = ("--data-dir", directory, "--durability", "buffered", "--max-clients", "9")
+        with Server(program,*opts) as server, Client(server.port) as control:
+            gate = threading.Barrier(8, timeout=20)
+            def worker(i):
+                with Client(server.port, timeout=20) as c:
+                    gate.wait()
+                    for j in range(32):
+                        k = bytes((i, j)) + b"\x00"
+                        v = bytes(range(256))
+                        require(c.command("SET",k,v)==("OK",[]),"stress set")
+                        require(c.command("EXPIRE",k,b"30")==("OK",[]),"stress expiry")
+                        require(c.command("SET",k,v[::-1])==("OK",[]),"stress overwrite")
+                        require(c.command("TTL",k)==("OK",[b"-1"]),"stress deadline cleared")
+                        require(c.command("GET",k)==("OK",[v[::-1]]),"stress binary")
+                        if j % 2 == 0:
+                            require(c.command("EXPIRE",k,b"0")==("OK",[]),"stress immediate expiry")
+                            require(c.command("GET",k)==("NOT_FOUND",[]),"stress missing")
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                list(pool.map(worker,range(8)))
+            status, fields = control.command("STATS")
+            require(status=="OK" and b"keys=128" in fields and b"write_ops=896" in fields
+                    and b"read_ops=640" in fields and b"healthy=1" in fields,"stress counters")
+            server.stop()
+        with Server(program,*opts) as server, Client(server.port) as c:
+            v = bytes(range(255,-1,-1))
+            for i in range(8):
+                for j in range(32):
+                    k=bytes((i,j))+b"\x00"
+                    require(c.command("GET",k)==(("NOT_FOUND",[]) if j%2==0 else ("OK",[v])),"stress recovery")
+
+
 def shutdown(program):
     with Server(program,"--idle-ms","30000","--request-ms","30000") as server:
         with server.connect() as idle, server.connect() as partial:
@@ -278,4 +313,4 @@ if __name__ == "__main__":
     {"crud":crud,"fragmentation":fragmentation,"malformed":malformed,
      "limits":limits,"concurrent":concurrent,"capacity":capacity,"deadlines":deadlines,
      "slow_reader":slow_reader,"persistence":persistence,"shutdown":shutdown,
-     "cli_options":cli_options,"ttl":ttl}[case](program)
+     "cli_options":cli_options,"ttl":ttl,"stress":stress}[case](program)

@@ -1,12 +1,20 @@
 # Changelog
 
+## Unreleased — Phase 6 (2026-12-18)
+
+- Added dependency-free direct engine and TCP benchmark harness, deterministic workloads, latency percentiles and raw JSON/CSV reports, checked restart and server RSS measurements.
+- Added benchmark arithmetic/smoke tests and eight-client persistent TTL stress/recovery.
+- Retained owner-confirmed sst.differential timeout 240s; allowed 180s for wal.truncation on slow disks (no assertion changes).
+- Recorded owner Phase 5 test results and GitHub tag, measured Linux baselines, and reviewed reliability/security limits. Native Windows Phase 6 and hosted CI evidence pending.
+- No engine behavior, wire format, WAL format or checkpoint format changes.
+
 ## Unreleased — Phase 5 (2026-12-18)
 
 - Added EXPIRE and TTL over the C++ API, text CLI and binary TCP (IDs 7/8).
 - Absolute persisted deadlines, timed replay for resource reclamation and backwards-readable legacy WAL frames; older binaries cannot open timed history.
 - Bounded server/lazy sweeps and one deadline-index entry per expiring key.
 - SSTable v2 checkpoint deadline propagation, TTL-only delta and expiration masking.
-- Added eleven expiry and process TCP cases; Phase 5 Windows validation pending.
+- Added eleven expiry and process TCP cases; Phase 5 Windows validation subsequently passed across runs (74/74).
 - Owner reported Phase 4 Windows 63/63, successful compaction and git push/tag phase-4.
 - Optional filter/cache, WAL retirement, benchmarks and physical power-loss validation deferred.
 

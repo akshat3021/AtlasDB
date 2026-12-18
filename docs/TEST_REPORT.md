@@ -1,3 +1,65 @@
+# Verification report — Phase 6
+
+Date: 2026-12-18. Linux x86_64 GCC 14.2.0, CMake 3.31.10, Unix Makefiles,
+Python 3. Two build jobs. No new runtime dependencies.
+
+| Configuration | Configure/build | CTest | Wall time |
+|---|---|---:|---:|
+| Debug | Passed | 80/80 | 10.02 s |
+| Release | Passed | 80/80 | 10.12 s |
+| ASan + UBSan (leak detection disabled) | Passed | 80/80 | 11.08 s |
+
+77 Phase 5 cases plus 3 new cases; repeated across configurations, not 240
+distinct tests. No final compiler warnings or sanitizer diagnostics observed.
+Native Windows Phase 6 expected 77 tests with Python; 3 Linux-only exclusions.
+Hosted CI has not been inspected. Full leak scan, TSAN, physical power-loss
+and Windows console shutdown under active partial clients remain unverified.
+
+```sh
+cmake -S . -B build-phase6-debug -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-phase6-debug --parallel 2
+ctest --test-dir build-phase6-debug --output-on-failure
+cmake -S . -B build-phase6-release -DCMAKE_BUILD_TYPE=Release
+cmake --build build-phase6-release --parallel 2
+ctest --test-dir build-phase6-release --output-on-failure
+cmake -S . -B build-phase6-sanitize -DCMAKE_BUILD_TYPE=Debug -DATLASDB_SANITIZERS=ON
+cmake --build build-phase6-sanitize --parallel 2
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-phase6-sanitize --output-on-failure
+```
+
+New cases:
+- bench.math: nearest-rank percentile and elapsed/success arithmetic, empty bucket null.
+- bench.smoke: actual direct benchmark and TCP memory/buffered/sync, exact measured
+  count, raw sample count, JSON/CSV, process recovery checks, temporary storage cleanup
+  and report-overwrite refusal; no performance thresholds.
+- net.stress: eight simultaneous persistent buffered clients with binary keys/values,
+  256 SET/EXPIRE/overwrite cycles, 128 immediate expiries, 896 writes and 640 reads
+  verified by STATS, killed process, all 256 final key states verified on reopen.
+  This verifies process-only recovery, not buffered power-loss durability.
+
+Benchmarks: actual Release runs (not ASan), 256 keys with three repeats and
+4,096 keys with one repeat, 52 complete cases and 291,200 verified timed
+operations, 16 persistent process restarts, zero reported errors. Raw samples
+and actual commands in BENCHMARKS.md and docs/benchmarks. Linux workspace
+results are not a claim about owner Windows performance. See RELIABILITY_REVIEW.md
+for scope and remaining gaps. No database format or semantics changes.
+
+## Owner-reported Phase 5 Windows evidence
+
+GCC 14.2.0 MinGW Makefiles Debug build completed. Initial CTest 73/74, one
+sst.differential 60.25 s timeout, all eleven new TTL cases passed.
+Direct differential executable returned exit code 0; owner increased only
+its CTest timeout to 240s and reran it successfully (14.49 s). Thus 74/74
+applicable distinct tests passed across runs, not a single all-green run.
+Manual TTL demonstration: permanent -1, temporary 5, reopen after 6s gave
+NOT_FOUND for expired key and VALUE "Akshat" for permanent key; one live key,
+153 WAL bytes and healthy=1. Owner reported commit c7c6127 main push and
+annotated phase-5 tag to GitHub. Workspace retains differential timeout change
+and increases wal.truncation timeout to 180s for slow sync disks (prior run
+37.37s against 45s). Test correctness assertions unchanged.
+
+---
+
 # Verification report — Phase 5
 
 Date: 2026-12-18. Linux x86_64 GCC 14.2.0, CMake 3.31.10, Unix Makefiles,

@@ -71,6 +71,15 @@ No Bloom filter/cache in this phase because normal lookup is in memory.
 - TCP frame: 1,052,672 bytes; eight workers/connections by default (1–64 configurable), OS backlog requested at that size; 5-second request and response deadlines, 30-second idle timeout (configurable). One in-flight request per connection.
 - Never allocate solely from an untrusted length; validate before reading/allocating. Limit parser buffers, logging and error response sizes.
 
+## Phase 6 verification and measurements
+
+The benchmark is a separate C++ executable plus Python stdlib controller
+using actual native loopback TCP and fresh private persistent directories.
+It does not change the server or storage engine. Measurements are segregated
+by direct/TCP, workload and durability, include correctness checks and
+recorded environment; no performance assertion in tests. See BENCHMARKS.md
+and RELIABILITY_REVIEW.md under docs.
+
 ## Risks and treatment
 
 | Risk | Control and evidence required |

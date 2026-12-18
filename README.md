@@ -2,7 +2,7 @@
 
 A lightweight persistent key-value database engine being built from scratch in C++17, focused on storage internals, recovery, networking and measured performance.
 
-**Status: Phase 5 — TTL, expiry-aware WAL replay and bounded expiry cleanup.** Phase 4 passed all 63 applicable Windows tests and a manual compaction demonstration; its source is tagged phase-4 on the owner's GitHub repository. Phase 5 Windows validation is pending. Normal reads and recovery still use the WAL-backed in-memory map. The version is a development identifier, not a published release.
+**Status: Phase 6 — reliability verification and measured benchmarks.** Phase 5 passed all 74 applicable Windows cases across the initial run and differential-test rerun, plus the manual TTL demonstration; owner pushed commit c7c6127 and tag phase-5. Phase 6 adds a reproducible workload harness, checked raw measurements and reliability review; Windows Phase 6 is pending. The version printed is a development identifier, not a published release.
 
 ## Build and run
 
@@ -183,6 +183,27 @@ older binary. A Git source tag does not downgrade data. See the
 [WAL timed extension and clock caveats](docs/STORAGE_FORMAT.md) and
 [expiry-aware checkpoints](docs/SSTABLE_FORMAT.md).
 
+## Run benchmarks (Phase 6)
+
+Build a Release configuration (not Debug or sanitizers):
+
+```powershell
+cmake -S . -B build-phase6-release -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
+cmake --build build-phase6-release --parallel 2
+ctest --test-dir build-phase6-release --output-on-failure
+python tools/benchmark.py --exe .\build-phase6-release\atlasdb.exe --output .\benchmark-results\windows.json
+```
+
+The harness measures direct C++ and loopback TCP, several client counts,
+memory/buffered/sync modes, P50/P95/P99, peak server working set, WAL bytes and
+process restart-to-listening latency. It verifies expected values and uses
+new temporary data directories beside the report (F: when run here). JSON
+includes raw latency samples, CSV includes summaries. Choose a new output
+filename for each run; no existing report is overwritten. Optional
+`--repetitions 3` records three repeats. The default small dataset suits a
+two-core/4 GB laptop; see [methodology and actual Linux results](docs/BENCHMARKS.md).
+Do not interpret process-only recovery as power-loss durability.
+
 ## Engineering plan
 
 - [Architecture and threat model](ARCHITECTURE.md)
@@ -191,7 +212,8 @@ older binary. A Git source tag does not downgrade data. See the
 - [WAL v1 storage format](docs/STORAGE_FORMAT.md)
 - [Binary TCP protocol v1](docs/PROTOCOL.md)
 - [Test evidence](docs/TEST_REPORT.md)
-- [Benchmark plan](docs/BENCHMARKS.md)
+- [Benchmark methodology and results](docs/BENCHMARKS.md)
+- [Reliability and security review](docs/RELIABILITY_REVIEW.md)
 - [Development rules](AGENTS.md)
 - [Changelog](CHANGELOG.md)
 

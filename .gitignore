@@ -24,3 +24,5 @@ atlas.lock
 
 atlas.manifest
 /data-*/
+
+/benchmark-results/
