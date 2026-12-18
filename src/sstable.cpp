@@ -133,9 +133,9 @@ void validate_snapshot(const Snapshot& rows) {
     std::size_t bytes=0;
     if (rows.size()>max_live_keys) bad("snapshot key limit");
     for (const auto& e:rows) {
-        if (e.first.empty() || e.first.size()>wal::max_key_size || e.second.size()>wal::max_value_size)
+        if (e.first.empty() || e.first.size()>wal::max_key_size || e.second.bytes.size()>wal::max_value_size || e.second.deadline_ms>wal::max_timestamp)
             bad("snapshot record limit");
-        auto size=e.first.size()+e.second.size();
+        auto size=e.first.size()+e.second.bytes.size();
         if (size>max_live_bytes-bytes) bad("snapshot payload limit");
         bytes+=size;
     }
@@ -147,12 +147,12 @@ Snapshot materialize(const fs::path& dir,const Manifest& m) {
         Table t(table_path(dir,id));
         t.visit([&](const Entry& e) {
             auto it=old.find(e.key);
-            if (it!=old.end()) { bytes-=it->first.size()+it->second.size(); old.erase(it); }
+            if (it!=old.end()) { bytes-=it->first.size()+it->second.bytes.size(); old.erase(it); }
             if (e.value) {
                 auto cost=e.key.size()+e.value->size();
                 // During a sorted delta, inserts may precede deletes. Bound intermediate state too.
                 if (old.size()>=max_rows || cost>2*max_live_bytes-bytes) bad("merge limit");
-                old.emplace(e.key,*e.value); bytes+=cost;
+                old.emplace(e.key,SnapshotValue{*e.value,e.deadline_ms}); bytes+=cost;
             }
         });
         validate_snapshot(old);
@@ -163,7 +163,8 @@ Snapshot materialize(const fs::path& dir,const Manifest& m) {
 
 void write_table(const fs::path& path, const std::vector<Entry>& rows) {
     if (rows.size()>max_rows || exists_regular(path)) bad("invalid table destination or row count");
-    std::string header="ATLASSST"; put32(header,1); put32(header,static_cast<std::uint32_t>(rows.size()));
+    const bool timed=std::any_of(rows.begin(),rows.end(),[](const Entry& e){return e.deadline_ms!=0;});
+    std::string header="ATLASSST"; put32(header,timed?2:1); put32(header,static_cast<std::uint32_t>(rows.size()));
     append_crc(header);
     std::ofstream out(path,std::ios::binary|std::ios::trunc);
     output(out,header);
@@ -172,7 +173,10 @@ void write_table(const fs::path& path, const std::vector<Entry>& rows) {
     for (std::size_t i=0; i<rows.size(); ++i) {
         const auto& e=rows[i];
         if (e.key.empty() || (i && !(previous<e.key))) bad("keys must be strictly sorted");
-        auto frame=wal::encode(e.value ? wal::Op::set : wal::Op::erase,i+1,e.key,e.value ? std::string_view(*e.value) : std::string_view{});
+        if(!e.value && e.deadline_ms) bad("tombstone with deadline");
+        // In table v2, set_at stores a deadline, not a mutation timestamp.
+        auto frame=wal::encode(e.value ? (e.deadline_ms?wal::Op::set_at:wal::Op::set) : wal::Op::erase,
+            i+1,e.key,e.value ? std::string_view(*e.value) : std::string_view{},e.deadline_ms);
         if (frame.size()>max_table_bytes-bytes) bad("table byte limit");
         output(out,frame); bytes+=frame.size(); previous=e.key;
     }
@@ -185,7 +189,8 @@ Table::Table(const fs::path& path) {
     file_.open(path,std::ios::binary);
     const auto header=input(file_,header_size);
     validate_crc(header);
-    if (header.substr(0,8)!="ATLASSST" || wal::read_u32(header,8)!=1) bad("table version");
+    version_=wal::read_u32(header,8);
+    if (header.substr(0,8)!="ATLASSST" || (version_!=1 && version_!=2)) bad("table version");
     count_=wal::read_u32(header,12);
     if (count_>max_rows || count_>(bytes_-header_size)/34) bad("row count");
     std::string previous;
@@ -209,7 +214,9 @@ Entry Table::read(std::uint64_t& offset,std::size_t ordinal) {
     try { r=wal::decode(frame,ordinal+1); }
     catch (const std::runtime_error&) { bad("invalid record or checksum"); }
     offset+=frame.size();
-    return {std::move(r.key),r.op==wal::Op::set ? std::optional<std::string>(std::move(r.value)) : std::nullopt};
+    if(r.op!=wal::Op::set && r.op!=wal::Op::erase && !(version_==2 && r.op==wal::Op::set_at))
+        bad("invalid table opcode");
+    return {std::move(r.key),r.op!=wal::Op::erase ? std::optional<std::string>(std::move(r.value)) : std::nullopt,r.at_ms};
 }
 std::optional<Entry> Table::find(const std::string& key) {
     if (key.empty() || key.size()>wal::max_key_size) bad("lookup key limit");
@@ -242,16 +249,16 @@ CheckpointInfo publish(const fs::path& dir,const Snapshot& current,std::uint64_t
     // A full compaction covers every table, so obsolete tombstones can be dropped.
     std::vector<Entry> rows;
     if (full) {
-        for (const auto& e:current) rows.push_back({e.first,e.second});
+        for (const auto& e:current) rows.push_back({e.first,e.second.bytes,e.second.deadline_ms});
     } else {
         auto a=previous.cbegin(), b=current.cbegin();
         while (a!=previous.cend() || b!=current.cend()) {
             if (b==current.cend() || (a!=previous.cend() && a->first<b->first)) {
                 rows.push_back({a->first,std::nullopt}); ++a;
             } else if (a==previous.cend() || b->first<a->first) {
-                rows.push_back({b->first,b->second}); ++b;
+                rows.push_back({b->first,b->second.bytes,b->second.deadline_ms}); ++b;
             } else {
-                if (a->second!=b->second) rows.push_back({b->first,b->second});
+                if (a->second!=b->second) rows.push_back({b->first,b->second.bytes,b->second.deadline_ms});
                 ++a; ++b;
             }
         }
@@ -267,7 +274,7 @@ CheckpointInfo publish(const fs::path& dir,const Snapshot& current,std::uint64_t
         if (check.rows()!=rows.size()) bad("verification row count");
         std::size_t i=0;
         check.visit([&](const Entry& e) {
-            if (e.key!=rows[i].key || e.value!=rows[i].value) bad("verification row mismatch");
+            if (e.key!=rows[i].key || e.value!=rows[i].value || e.deadline_ms!=rows[i].deadline_ms) bad("verification row mismatch");
             ++i;
         });
     }
@@ -294,7 +301,7 @@ CheckpointInfo publish(const fs::path& dir,const Snapshot& current,std::uint64_t
     sync_directory(dir);
     return info(next);
 }
-CheckpointLookup lookup(const fs::path& dir,const std::string& key) {
+CheckpointLookup lookup(const fs::path& dir,const std::string& key,std::uint64_t now_ms) {
     if (key.empty() || key.size()>wal::max_key_size) bad("lookup key limit");
     auto m=load(dir);
     if (m.ids.empty()) bad("no checkpoint");
@@ -303,7 +310,7 @@ CheckpointLookup lookup(const fs::path& dir,const std::string& key) {
     for (auto id:m.ids) {
         Table table(table_path(dir,id));
         auto row=table.find(key);
-        if (row) value=std::move(row->value);
+        if (row) value=(row->deadline_ms && row->deadline_ms<=now_ms) ? std::nullopt : std::move(row->value);
     }
     return {info(m),std::move(value)};
 }

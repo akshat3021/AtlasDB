@@ -260,14 +260,14 @@ Wal::Wal(StorageOptions options, const Replay& replay) : options_(std::move(opti
 }
 Wal::~Wal() = default;
 
-AppendResult Wal::append(wal::Op op, std::string_view key, std::string_view value) {
+AppendResult Wal::append(wal::Op op, std::string_view key, std::string_view value, std::uint64_t at_ms) {
     if (!healthy_) return AppendResult::failed;
     if (key.size() > wal::max_key_size || value.size() > wal::max_value_size ||
         sequence_ == std::numeric_limits<std::uint64_t>::max()) return AppendResult::full;
     const auto size = wal::fixed_body_size + key.size() + value.size() + 8;
     if (size > options_.max_wal_bytes - bytes_) return AppendResult::full;
     std::string frame;
-    try { frame = wal::encode(op, sequence_+1, key, value); }
+    try { frame = wal::encode(op, sequence_+1, key, value, at_ms); }
     catch (const std::bad_alloc&) { return AppendResult::allocation_failed; }
     catch (const std::length_error&) { return AppendResult::allocation_failed; }
     catch (...) { healthy_ = false; return AppendResult::failed; }

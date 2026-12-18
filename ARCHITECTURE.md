@@ -7,7 +7,7 @@
 | Language | C++17, no extensions | Stable language support; RAII, string_view, filesystem and threading. No C++20-only dependencies. |
 | Build | CMake >= 3.20, CTest | Native Windows/Linux generators; developer builds use at most two jobs by default in examples. |
 | Tests | Dependency-free test executables + CTest | No downloads or heavyweight framework; explicit nonzero failures even with NDEBUG. Adopt a framework later only if warranted. |
-| Primary index | unordered_map<string, string> (Phase 1), later Entry for expiry | Expected O(1) CRUD, worst-case O(n); O(total stored bytes + map overhead) RAM. |
+| Primary index | unordered_map<string, Value> with owned bytes and optional deadline-index iterator | Expected O(1) CRUD, worst-case O(n); O(total stored bytes + map overhead) RAM. |
 | Persistence | Single append-only checksummed WAL + in-memory map | Easy to reason about and replay; startup time and disk use grow with log. No compaction initially. |
 | Server | Nonblocking TCP + bounded thread-per-client slots; OS-specific socket adapters | No Asio dependency initially. Saturation, idle connections and partial I/O need explicit handling. |
 | Synchronization | Single database mutex for mutations, expiry and reads | Serializes requests at the storage boundary, especially disk sync; choose simplicity over parallelism first. |
@@ -49,7 +49,19 @@ anchors every 32 rows. Manifest publication precedes reclamation. Up to four
 tables then automatic full rebuild; explicit compaction available. No live
 read/recovery change, no WAL deletion/rotation. See docs/SSTABLE_FORMAT.md.
 
-Phase 5: represent expiry as a persisted absolute Unix-millisecond deadline (0 = no expiry), never as a countdown that resets on restart. Lazy expiry checked under lock and bounded periodic eviction if needed. Expired keys cannot reappear through replay or compaction; define SET overwrite as clearing expiry. Wall-clock adjustments can affect expiry observably; document policy. Use injectable clock for deterministic tests.
+Phase 5: absolute UTC Unix-ms deadlines, persisted EXPIRE records and timed
+SET/DELETE after TTL is used. Replay advances by recorded mutation observations
+to reclaim capacity at the appropriate historical points; only after replay
+does it consult the wall clock. One multimap node per expiring key, with an
+iterator in the map value; refresh removes the obsolete node. Targeted lazy
+expiry on GET/EXISTS/TTL/delete/set, mutation sweep up to 64 due keys and
+server idle poll sweep up to 64. STATS/checkpoint sweep all for exact live state.
+No additional worker thread or unbounded stale heap. SET clears expiry.
+Clock clamping is process-local plus the persisted timed high-water mark;
+cross-restart wall-clock rollback after a read-only observation is explicitly
+not covered. SSTable v2 preserves deadlines and newest expiry masks older
+values. Aggregate key/payload/WAL limits unchanged; metadata is extra memory.
+No Bloom filter/cache in this phase because normal lookup is in memory.
 
 ## Limits (engine, WAL and TCP defaults implemented)
 

@@ -1,11 +1,21 @@
 # Changelog
 
+## Unreleased — Phase 5 (2026-12-18)
+
+- Added EXPIRE and TTL over the C++ API, text CLI and binary TCP (IDs 7/8).
+- Absolute persisted deadlines, timed replay for resource reclamation and backwards-readable legacy WAL frames; older binaries cannot open timed history.
+- Bounded server/lazy sweeps and one deadline-index entry per expiring key.
+- SSTable v2 checkpoint deadline propagation, TTL-only delta and expiration masking.
+- Added eleven expiry and process TCP cases; Phase 5 Windows validation pending.
+- Owner reported Phase 4 Windows 63/63, successful compaction and git push/tag phase-4.
+- Optional filter/cache, WAL retirement, benchmarks and physical power-loss validation deferred.
+
 ## Unreleased — Phase 4 (2026-12-18)
 
 - Added immutable checksummed sorted tables, validated sparse index, tombstones, bounded generation manifests and offline checkpoint/lookup/compaction.
 - Preserve normal WAL recovery and live TCP/CLI behavior; no WAL retirement.
 - Added nine storage/process tests, including randomized reference-map comparison and abrupt exit at manifest publication boundaries.
-- Owner confirmed Phase 3 Windows Debug 54/54 and manual persistent TCP restart. Phase 4 Windows testing pending.
+- Owner confirmed Phase 3 Windows Debug 54/54 and manual persistent TCP restart. Phase 4 Windows testing subsequently passed (63/63).
 
 ## Unreleased — Phase 3 (2026-12-18)
 

@@ -5,7 +5,7 @@ import struct
 
 MAX_PAYLOAD = 1052672
 COMMANDS = {"GET": (1, 1), "SET": (2, 2), "DELETE": (3, 1),
-            "EXISTS": (4, 1), "PING": (5, 0), "STATS": (6, 0)}
+            "EXISTS": (4, 1), "PING": (5, 0), "STATS": (6, 0), "EXPIRE": (7, 2), "TTL": (8, 1)}
 STATUSES = ("OK", "NOT_FOUND", "INVALID_REQUEST", "LIMIT_EXCEEDED",
             "IO_ERROR", "INTERNAL_ERROR", "SERVER_BUSY")
 

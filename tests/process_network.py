@@ -233,6 +233,27 @@ def persistence(program):
             require(status=="OK" and b"persistent=1" in fields and b"durability=sync" in fields,"persistent stats")
 
 
+def ttl(program):
+    with tempfile.TemporaryDirectory(prefix="atlas-ttl-net-") as directory:
+        with Server(program,"--data-dir",directory) as server, Client(server.port) as c:
+            key=b"k\x00"
+            require(c.command("SET",key,b"old")==("OK",[]),"set")
+            require(c.command("TTL",key)==("OK",[b"-1"]),"permanent")
+            require(c.command("EXPIRE",key,b"3")==("OK",[]),"expire")
+            require(c.command("EXPIRE",key,b"-1")==("INVALID_REQUEST",[]),"bad duration")
+            status, fields = c.command("TTL",key)
+            require(status=="OK" and len(fields)==1 and 1<=int(fields[0])<=3,"positive ttl")
+            require(c.command("SET",b"keep",b"v")==("OK",[]),"timed mutation")
+            server.stop()
+        time.sleep(3.15)
+        with Server(program,"--data-dir",directory) as server, Client(server.port) as c:
+            require(c.command("GET",key)==("NOT_FOUND",[]),"expired across process kill")
+            require(c.command("TTL",key)==("NOT_FOUND",[]),"ttl missing")
+            require(c.command("GET",b"keep")==("OK",[b"v"]),"other key persisted")
+            require(c.command("EXPIRE",b"keep",b"0")==("OK",[]),"zero expiry")
+            require(c.command("EXISTS",b"keep")==("OK",[b"0"]),"immediate removal")
+
+
 def shutdown(program):
     with Server(program,"--idle-ms","30000","--request-ms","30000") as server:
         with server.connect() as idle, server.connect() as partial:
@@ -257,4 +278,4 @@ if __name__ == "__main__":
     {"crud":crud,"fragmentation":fragmentation,"malformed":malformed,
      "limits":limits,"concurrent":concurrent,"capacity":capacity,"deadlines":deadlines,
      "slow_reader":slow_reader,"persistence":persistence,"shutdown":shutdown,
-     "cli_options":cli_options}[case](program)
+     "cli_options":cli_options,"ttl":ttl}[case](program)

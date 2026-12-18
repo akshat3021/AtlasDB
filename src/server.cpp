@@ -218,6 +218,7 @@ int run_server(Engine& engine,const ServerOptions& options,const std::atomic<boo
     if (!output) return 1;
     try {
         while (!stop.load(std::memory_order_relaxed)) {
+            (void)engine.sweep_expired();
             if (!ready(listener.get(),false,Clock::now()+std::chrono::milliseconds(100),stop)) continue;
             Socket client(accept(listener.get(),nullptr,nullptr));
             if (!client) {

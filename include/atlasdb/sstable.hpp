@@ -10,14 +10,26 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include <utility>
 
 namespace atlasdb::sst {
 struct Entry {
     std::string key;
     // nullopt is a tombstone, an empty string is a live value.
     std::optional<std::string> value;
+    std::uint64_t deadline_ms = 0;
 };
-using Snapshot = std::map<std::string, std::string>;
+struct SnapshotValue {
+    std::string bytes;
+    std::uint64_t deadline_ms = 0;
+    SnapshotValue() = default;
+    SnapshotValue(std::string b,std::uint64_t d=0):bytes(std::move(b)),deadline_ms(d){}
+    SnapshotValue(const char* b):bytes(b){}
+    bool operator!=(const SnapshotValue& other) const {
+        return bytes!=other.bytes || deadline_ms!=other.deadline_ms;
+    }
+};
+using Snapshot = std::map<std::string, SnapshotValue>;
 inline constexpr std::size_t index_stride = 32;
 inline constexpr std::size_t max_rows = 200000;
 inline constexpr std::uint64_t max_table_bytes = 80ull * 1024 * 1024;
@@ -38,6 +50,7 @@ private:
     std::ifstream file_;
     std::uint64_t bytes_ = 0;
     std::size_t count_ = 0;
+    std::uint32_t version_ = 1;
     std::vector<Anchor> index_;
     std::mutex mutex_;
 };
@@ -50,5 +63,5 @@ struct CheckpointLookup { CheckpointInfo info; std::optional<std::string> value;
 CheckpointInfo publish(const std::filesystem::path& directory, const Snapshot& snapshot,
                        std::uint64_t wal_bytes, bool compact,
                        const std::function<void(Fault)>& fault = {});
-CheckpointLookup lookup(const std::filesystem::path& directory, const std::string& key);
+CheckpointLookup lookup(const std::filesystem::path& directory, const std::string& key, std::uint64_t now_ms);
 } // namespace atlasdb::sst

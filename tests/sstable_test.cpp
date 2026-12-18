@@ -112,7 +112,7 @@ void differential() {
             auto hit=engine.checkpoint_get(key);
             auto it=expected.find(key);
             require(hit.info.generation==m.generation,"manifest");
-            require(it==expected.end() ? !hit.value : hit.value==it->second,"differential lookup");
+            require(it==expected.end() ? !hit.value : hit.value==it->second.bytes,"differential lookup");
         }
     }
 }
@@ -141,11 +141,11 @@ void faults() {
         Temp t; Snapshot a{{"key","old"}},b{{"key","new"}};
         (void)publish(t.path,a,64,false);
         rejects([&]{(void)publish(t.path,b,128,true,[&](Fault f){if(f==point) throw StorageError("injected");});});
-        auto r=lookup(t.path,"key");
+        auto r=lookup(t.path,"key",0);
         require(r.value==(point==Fault::after_publish?"new":"old"),"manifest atomicity");
         require(fs::exists(t.path/"atlas-1.sst"),"old retained during interruption");
         (void)publish(t.path,b,128,true);
-        require(lookup(t.path,"key").value=="new","retry");
+        require(lookup(t.path,"key",0).value=="new","retry");
         require(!fs::exists(t.path/"atlas-1.sst"),"orphan cleanup after retry");
     }
 }
@@ -170,7 +170,7 @@ int main(int argc,char** argv) {
             (void)publish(fs::u8path(argv[2]),{{"k","old"}},64,false); return 0;
         }
         if (argc==4 && std::string_view(argv[1])=="inspect") {
-            require(lookup(fs::u8path(argv[2]),"k").value==argv[3],"reopen after abrupt exit"); return 0;
+            require(lookup(fs::u8path(argv[2]),"k",0).value==argv[3],"reopen after abrupt exit"); return 0;
         }
         if (argc!=2) return 2;
         const std::string name=argv[1];

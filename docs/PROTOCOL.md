@@ -30,6 +30,8 @@ exit nonzero. Commands flush responses in both modes.
 | GET | key | VALUE "escaped value" or status |
 | DELETE | key | OK or NOT_FOUND (or error) |
 | EXISTS | key | 1 or 0 (or error) |
+| EXPIRE | key seconds | OK, NOT_FOUND or error |
+| TTL | key | -1 (permanent), positive remaining seconds, NOT_FOUND or error |
 | PING | none | PONG or IO_ERROR if storage unhealthy |
 | STATS | none | keys=N payload_bytes=N read_ops=N write_ops=N |
 | HELP | none | command summary |
@@ -39,20 +41,28 @@ GET's VALUE prefix and quotes distinguish empty values and values equal to statu
 Output quotes and backslashes are escaped; nonprintable or non-ASCII stored bytes
 are rendered as `\xHH`, output-only notation. Status strings: OK, NOT_FOUND,
 INVALID_REQUEST, LIMIT_EXCEEDED, INTERNAL_ERROR, IO_ERROR. Invalid syntax does not count as
-an engine call. read_ops counts all dispatched GET/EXISTS calls, write_ops all
-SET/DELETE calls, including misses, rejected keys and limits; saturate at uint64 max.
+an engine call. read_ops counts all dispatched GET/EXISTS/TTL calls, write_ops all
+SET/DELETE/EXPIRE calls, including misses, rejected keys and limits; saturate at uint64 max.
 PING, STATS, HELP, QUIT and parser errors do not increment counters. STATS is a consistent
 mutex-protected snapshot; payload_bytes is the sum of live key and value lengths,
 not RSS or allocated storage. Persistent STATS additionally reports
 `wal_bytes=N repaired_bytes=N durability=sync|buffered healthy=0|1`.
 wal_bytes is the confirmed prefix including the header; a failed append may have
 left extra physical bytes. repaired_bytes is the startup truncation count.
-When unhealthy, GET/SET/DELETE/EXISTS and PING return IO_ERROR until reopen;
+When unhealthy, GET/SET/DELETE/EXISTS/EXPIRE/TTL and PING return IO_ERROR until reopen;
 STATS is diagnostic, reflects last confirmed in-memory state, not recovered state.
 An IO_ERROR command is not proof that the operation did not reach disk.
-EXPIRE and TTL are not implemented yet.
+EXPIRE seconds is unsigned ASCII decimal, 0–31,536,000 (365 days); signs,
+non-digits and overflow are invalid. 0 immediately deletes a live key.
+Missing or already expired keys return NOT_FOUND and are not logged.
+SET clears a prior expiry, DELETE removes it, EXPIRE replaces it. TTL returns
+-1 for a permanent live key, otherwise the ceiling of remaining milliseconds/1000.
+At the exact deadline the key is absent for all commands. Invalid durations
+are rejected before dispatch; the C++ engine also validates bounds. Expiry
+reclamation does not increment write_ops. STATS sweeps all due entries for exact
+live counts (up to the key cap) and retains its existing output schema.
 
-## TCP protocol v1 (Phase 3)
+## TCP protocol v1 (Phase 3, extended in Phase 5)
 
 Apply `--serve` to start a TCP listener instead of the local CLI. Optional `--port N`
 defaults to 6380 (0 selects an ephemeral port); the first stdout line identifies
@@ -77,7 +87,7 @@ Request payload:
 There is no newline, escaping, text encoding or NUL termination. Arguments are binary-safe.
 A zero-length value is allowed; a zero-length key is rejected by the Engine.
 The parser validates exact argument count, all lengths and the complete payload boundary
-before copying argument bytes. Unknown command IDs, reserved IDs 7/8 and malformed payload
+before copying argument bytes. Unknown command IDs, wrong arity and malformed payload
 are invalid. The engine independently enforces key/value and aggregate storage limits.
 
 Response payload uses the same frame and field encoding, except byte 0 is the status
@@ -94,8 +104,8 @@ A failed connection after dispatch does not prove a mutation did not apply.
 | 4 | EXISTS | key | 1 ASCII field: 1 or 0 |
 | 5 | PING | none | 1 ASCII field: PONG |
 | 6 | STATS | none | 9 ASCII fields (see below) |
-| 7 | Reserved EXPIRE | — | Invalid until implemented |
-| 8 | Reserved TTL | — | Invalid until implemented |
+| 7 | EXPIRE | key, ASCII seconds | 0 |
+| 8 | TTL | key | 1 ASCII signed decimal field (-1 or positive seconds) |
 
 | Code | Name |
 |---:|---|

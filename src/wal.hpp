@@ -14,7 +14,7 @@ public:
     ~Wal();
     Wal(const Wal&) = delete;
     Wal& operator=(const Wal&) = delete;
-    AppendResult append(wal::Op op, std::string_view key, std::string_view value);
+    AppendResult append(wal::Op op, std::string_view key, std::string_view value, std::uint64_t at_ms = 0);
     [[nodiscard]] bool healthy() const noexcept { return healthy_; }
     [[nodiscard]] std::uint64_t bytes() const noexcept { return bytes_; }
     [[nodiscard]] std::uint64_t repaired_bytes() const noexcept { return repaired_; }

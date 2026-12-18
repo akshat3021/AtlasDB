@@ -10,7 +10,7 @@
 
 namespace atlasdb {
 
-enum class Command { blank, invalid, too_long, get, set, erase, exists, ping, stats, help, quit };
+enum class Command { blank, invalid, too_long, get, set, erase, exists, expire, ttl, ping, stats, help, quit };
 struct ParsedCommand {
     Command command = Command::invalid;
     std::array<std::string, 2> arguments{};

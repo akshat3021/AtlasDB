@@ -1,3 +1,84 @@
+# Verification report — Phase 5
+
+Date: 2026-12-18. Linux x86_64 GCC 14.2.0, CMake 3.31.10, Unix Makefiles,
+Python 3. Two build jobs. No new runtime dependencies.
+
+| Configuration | Configure/build | CTest | Wall time |
+|---|---|---:|---:|
+| Debug | Passed | 77/77 | 9.23 s |
+| Release | Passed | 77/77 | 8.94 s |
+| ASan + UBSan (leak detection disabled) | Passed | 77/77 | 10.65 s |
+
+66 regression cases plus 11 added cases. Same cases repeated across configs,
+not 231 separate tests. No final build warnings or sanitizer diagnostics
+observed. Full leak checks, TSAN, Windows Phase 5, hosted CI results, and
+physical power-loss testing are not verified here.
+
+```sh
+cmake -S . -B build-phase5 -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-phase5 --parallel 2
+ctest --test-dir build-phase5 --output-on-failure
+cmake -S . -B build-phase5-release -DCMAKE_BUILD_TYPE=Release
+cmake --build build-phase5-release --parallel 2
+ctest --test-dir build-phase5-release --output-on-failure
+cmake -S . -B build-phase5-sanitize -DCMAKE_BUILD_TYPE=Debug -DATLASDB_SANITIZERS=ON
+cmake --build build-phase5-sanitize --parallel 2
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-phase5-sanitize --output-on-failure
+```
+
+New coverage:
+- ttl.boundary: missing/permanent/zero TTL, last millisecond and exact deadline,
+  clock clamp within process, max duration and timestamp overflow.
+- ttl.overwrite: 1000 renewals with one index node, SET and DELETE clear the
+  deadline, no stale timer on recreation.
+- ttl.bounded: 150 deadlines, limited sweep, targeted lazy removal, memory/key
+  capacity reclamation and accurate live counts.
+- ttl.replay: legacy records, capacity-limited timed replay, overwrites and
+  downtime expiration; documents the persisted high-water limitation after
+  clock rollback across restart.
+- ttl.codec: independent EXPIRE golden vector; every nonempty truncation of a
+  final EXPIRE frame, exact repair, CRC corruption, invalid timestamp/deadline,
+  nonmonotonic history and legacy-after-timed rejection.
+- ttl.faults: injected short append and sync failure, fail-closed behavior,
+  recovery of uncertain complete record, quota rollback and memory expiry
+  with a full WAL.
+- ttl.checkpoint: mixed v1/v2, deadline-only update, compaction/reopen and
+  newest expired row masks older live rows.
+- ttl.randomized: 600 deterministic operations, reopens every 50 iterations,
+  15 reference keys checked for both value and TTL on each step.
+- ttl.concurrent: four threads x 500 SET/EXPIRE/TTL/cleanup cycles.
+- ttl.cli: exact command transcript and malformed/overflow durations with
+  direct wire dispatch.
+- net.ttl: actual TCP binary key, TTL/invalid duration, abrupt killed server
+  with acknowledged sync mutations, downtime expiry, permanent key recovery,
+  immediate expiry using 0 seconds.
+
+Manual backward-compatibility evidence: actual existing Linux Phase 4
+executable created a legacy WAL (104 bytes) and v1 SSTable. Phase 5 opened it,
+read the old key, added EXPIRE, published a mixed checkpoint (148 WAL bytes),
+reopened after deadline to NOT_FOUND for the timed key and intact permanent
+key, checkpoint-get missed the expired key, then compacted. Attempted open
+using Phase 4 rejected at WAL offset 104 (unknown opcode), exit 1; SHA-256 of
+the WAL was unchanged. This verifies forward compatibility for the concrete
+fixture, not a general reverse migration.
+
+Windows expected cases: 74 with Python (three Linux-only exclusions).
+Process crash tests do not simulate physical power loss. Server expiry cleanup
+uses existing accept loop, not an additional thread. Bloom filter and cache
+not implemented; offline compaction does not reclaim WAL quota.
+
+## Owner-reported Phase 4 Windows evidence
+
+Owner shared successful MinGW-w64 GCC 14.2.0 Debug build and **63/63 passed,
+0 failures, 77.95 seconds**. Manual generation 1/table count 1/WAL 100 bytes;
+generation 2/table count 2/WAL 180 bytes; generation 3/table count 1/WAL 180
+bytes. Closed directory listing: atlas-3.sst 64 bytes, atlas.lock 0,
+atlas.manifest 44, atlas.wal 180. Owner reported main branch pushed and
+annotated phase-4 tag published to GitHub. These are owner-provided results,
+not a second Windows execution in this workspace.
+
+---
+
 # Verification report — Phase 4
 
 Date: 2026-12-18. Linux x86_64 GCC 14.2.0, CMake 3.31.10, Unix Makefiles,

@@ -1,6 +1,6 @@
-# Phase 4 — offline derived SSTable checkpoints (v1)
+# Offline derived SSTable checkpoints (v1 and v2)
 
-Normal GET/SET/DELETE/EXISTS/PING/STATS and TCP operations still use the in-memory
+Normal GET/SET/DELETE/EXISTS/EXPIRE/TTL/PING/STATS and TCP operations still use the in-memory
 map backed by WAL v1. **The WAL is authoritative and is never rotated, truncated
 or retired by checkpointing** (ordinary incomplete-tail recovery is unchanged).
 This is a deliberately staged LSM-inspired design, not an online disk-resident LSM
@@ -10,13 +10,17 @@ or a faster recovery path.
 
 File header (20 bytes, all integers little-endian):
 - Bytes 0–7 ASCII ATLASSST
-- 8–11 version 1
+- 8–11 version 1 (legacy) or 2 (expiry-aware)
 - 12–15 row count (0 to 200,000)
 - 16–19 CRC-32 over bytes 0–15 (same polynomial as WAL v1)
 
 Rows use the existing WAL v1 frame encoding and CRC, with local ordinal starting
-at 1 instead of WAL sequence. Key/value limits, reserved expiry=0 and opcodes are
-unchanged. Keys are strictly increasing in unsigned byte lexicographic order;
+at 1 instead of WAL sequence. Version 1 accepts only SET/DELETE with reserved
+field zero. Version 2 additionally accepts opcode 3 (SET_AT) whose timestamp
+field is the **absolute expiry deadline** of this row, not a WAL mutation time.
+DELETE_AT and EXPIRE are invalid table opcodes in either version. Tombstones
+have zero deadline and no value. Writers select v2 only if any row has a
+deadline; mixed v1/v2 generations are supported. A Phase 4 reader rejects v2. Keys are strictly increasing in unsigned byte lexicographic order;
 no duplicates or trailing bytes. SET with zero-length value is live, DELETE is
 a tombstone. A file is capped at 80 MiB; a reader scans every row on open,
 checking header, count, bounds, order, ordinal and checksums, creating in-memory
@@ -48,7 +52,7 @@ Checkpoint replays the full WAL before opening this operation, copies the live
 map in sorted order, and materializes the preceding checkpoint by applying
 tables oldest to newest, with tombstones removing keys. First checkpoint writes
 a complete base; later checkpoints write a sorted delta of changed values, new
-keys and tombstones for deleted keys. No changes may produce an empty delta.
+keys, TTL-only changes and tombstones for deleted/expired keys. No changes may produce an empty delta.
 At four tables, the next checkpoint automatically rebuilds a single full
 base from the current authoritative snapshot. Explicit --compact does the same
 immediately, updating to the latest WAL state. Because the replacement covers
@@ -86,7 +90,12 @@ metadata line reports generation, table count and captured WAL bytes, then
 VALUE_HEX followed by lowercase hex bytes or NOT_FOUND. Empty hex is a live
 empty value. Binary keys are supported by C++ API; command line keys are subject
 to shell/argv constraints. Lookup validates every referenced table before
-returning, applying newer rows over older rows including tombstones.
+returning, applying newer rows over older rows including tombstones. A newer
+expired row also masks all older rows, never falling back to an older value.
+Use Engine's clamped current observation time; low-level lookup requires an
+explicit timestamp. Compaction takes a fresh live snapshot and retains
+deadlines for still-live values; expired values are excluded. This does not
+make a stale checkpoint reflect later TTL changes until refreshed.
 
 Normal startup ignores sidecars, even if missing or corrupt. Checkpoint commands
 reject invalid sidecars rather than silently replacing them. To recover a

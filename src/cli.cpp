@@ -89,6 +89,8 @@ ParsedCommand parse_command(std::string_view line) {
     else if (name == "SET") { result.command = Command::set; required = 2; }
     else if (name == "DELETE") { result.command = Command::erase; required = 1; }
     else if (name == "EXISTS") { result.command = Command::exists; required = 1; }
+    else if (name == "EXPIRE") { result.command = Command::expire; required = 2; }
+    else if (name == "TTL") { result.command = Command::ttl; required = 1; }
     else if (name == "PING") result.command = Command::ping;
     else if (name == "STATS") result.command = Command::stats;
     else if (name == "HELP") result.command = Command::help;
@@ -142,7 +144,18 @@ int run_cli(Engine& engine, std::istream& input, std::ostream& output, bool inte
                 else output << status_name(result.status) << '\n';
                 break;
             }
-            case Command::ping: output << (engine.stats().healthy ? "PONG\n" : "IO_ERROR\n"); break;
+            case Command::expire: {
+                std::uint64_t seconds=0;
+                output << status_name(parse_ttl_seconds(parsed.arguments[1],seconds)?engine.expire(key,seconds):Status::invalid_request) << '\n';
+                break;
+            }
+            case Command::ttl: {
+                auto r=engine.ttl(key);
+                if(r.status==Status::ok) output << r.seconds << '\n';
+                else output << status_name(r.status) << '\n';
+                break;
+            }
+            case Command::ping: output << (engine.healthy() ? "PONG\n" : "IO_ERROR\n"); break;
             case Command::stats: {
                 const auto s = engine.stats();
                 output << "keys=" << s.keys << " payload_bytes=" << s.payload_bytes
@@ -156,7 +169,7 @@ int run_cli(Engine& engine, std::istream& input, std::ostream& output, bool inte
                 break;
             }
             case Command::help:
-                output << "GET key | SET key value | DELETE key | EXISTS key | PING | STATS | QUIT\n";
+                output << "GET key | SET key value | DELETE key | EXISTS key | EXPIRE key seconds | TTL key | PING | STATS | QUIT\n";
                 break;
             case Command::quit: return output ? 0 : 1;
         }

@@ -21,8 +21,8 @@ Code code(Status s) noexcept {
 }
 int arity(Command c) noexcept {
     switch (c) {
-        case Command::get: case Command::erase: case Command::exists: return 1;
-        case Command::set: return 2;
+        case Command::get: case Command::erase: case Command::exists: case Command::ttl: return 1;
+        case Command::set: case Command::expire: return 2;
         case Command::ping: case Command::stats: return 0;
     }
     return -1;
@@ -94,8 +94,17 @@ Response dispatch(Engine& engine, const Request& request) {
             const auto result=engine.exists(a[0]);
             return result.status==Status::ok ? Response{Code::ok,{result.exists?"1":"0"}} : Response{code(result.status),{}};
         }
+        case Command::expire: {
+            std::uint64_t seconds=0;
+            if(!parse_ttl_seconds(a[1],seconds))return {Code::invalid_request,{}};
+            return {code(engine.expire(a[0],seconds)),{}};
+        }
+        case Command::ttl: {
+            auto r=engine.ttl(a[0]);
+            return r.status==Status::ok ? Response{Code::ok,{std::to_string(r.seconds)}} : Response{code(r.status),{}};
+        }
         case Command::ping:
-            return engine.stats().healthy ? Response{Code::ok,{"PONG"}} : Response{Code::io_error,{}};
+            return engine.healthy() ? Response{Code::ok,{"PONG"}} : Response{Code::io_error,{}};
         case Command::stats: {
             const auto s=engine.stats();
             return {Code::ok,{"keys="+std::to_string(s.keys), "payload_bytes="+std::to_string(s.payload_bytes),

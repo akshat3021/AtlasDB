@@ -2,7 +2,7 @@
 
 A lightweight persistent key-value database engine being built from scratch in C++17, focused on storage internals, recovery, networking and measured performance.
 
-**Status: Phase 4 — offline SSTable checkpoints on top of the persistent WAL/TCP engine.** Phase 3 passed 54/54 Windows tests on the owner laptop, with successful manual restart recovery. The new derived checkpoint path needs owner Windows verification. Normal recovery and reads remain WAL-backed; expiry and online LSM storage are not implemented. The version is a development identifier, not a published release.
+**Status: Phase 5 — TTL, expiry-aware WAL replay and bounded expiry cleanup.** Phase 4 passed all 63 applicable Windows tests and a manual compaction demonstration; its source is tagged phase-4 on the owner's GitHub repository. Phase 5 Windows validation is pending. Normal reads and recovery still use the WAL-backed in-memory map. The version is a development identifier, not a published release.
 
 ## Build and run
 
@@ -151,6 +151,37 @@ Two generations merge into one after compaction. The checkpoint lookup is
 explicitly a historical view, stale until refreshed. Live GET is unchanged.
 See [SSTable and manifest format](docs/SSTABLE_FORMAT.md) for ordering, bounds,
 failure semantics and limitations.
+
+## Expiration (Phase 5)
+
+```powershell
+"SET session token", "TTL session", "EXPIRE session 3", "TTL session" | .\build\atlasdb.exe --batch --data-dir .\data-phase5-demo
+Start-Sleep -Seconds 4
+"GET session", "TTL session", "STATS" | .\build\atlasdb.exe --batch --data-dir .\data-phase5-demo
+```
+
+TTL is -1 for a live permanent key, otherwise positive whole seconds rounded up;
+after the deadline GET and TTL return NOT_FOUND. EXPIRE 0 deletes immediately.
+SET clears a previous deadline. EXPIRE accepts 0 through 31,536,000 seconds.
+The countdown persists across normal forward-time restarts. TCP clients may
+also send `python tools/atlas_client.py EXPIRE session 3` and
+`python tools/atlas_client.py TTL session` (with server on default port).
+
+The server's accept loop sweeps at most 64 due keys per iteration (100 ms idle
+poll); the local CLI uses lazy cleanup and mutation sweeps. A sorted deadline
+index holds at most one node per expiring key. STATS and checkpoint drain all
+due entries deliberately, so they can cost O(key count log key count).
+Logical payload/key, WAL, frame and connection caps still apply. Expiration
+reclaims memory/classified live payload even if the WAL is full; the WAL
+itself is not shortened. TTL metadata adds overhead, not included in payload
+limits. Optional Bloom filter/cache are deferred because normal GET already
+uses the in-memory map.
+
+**Back up closed data before upgrading.** Phase 5 reads Phase 4 WALs/tables.
+After timed records have been written, do not reopen the same data using an
+older binary. A Git source tag does not downgrade data. See the
+[WAL timed extension and clock caveats](docs/STORAGE_FORMAT.md) and
+[expiry-aware checkpoints](docs/SSTABLE_FORMAT.md).
 
 ## Engineering plan
 
