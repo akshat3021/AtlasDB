@@ -26,3 +26,9 @@ atlas.manifest
 /data-*/
 
 /benchmark-results/
+
+/install/
+/install-*/
+/dist/
+/_CPack_Packages/
+/AtlasDB-*.zip

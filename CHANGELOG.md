@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — Phase 7 (2026-12-18)
+
+- Added CMake runtime install and CPack ZIP targets, installed demo and read-only health probe.
+- Added health and install/demo tests, explicit Python requirement option and optional isolated non-root Docker image.
+- Extended CI to test install, build Release ZIP artifacts and smoke-test isolated container persistence; no automatic publish.
+- Recorded Phase 6 owner Windows verification and raw benchmark, retained bench.math timeout 120s.
+- No engine/storage/wire change; public release and licensing review pending.
+
 ## Unreleased — Phase 6 (2026-12-18)
 
 - Added dependency-free direct engine and TCP benchmark harness, deterministic workloads, latency percentiles and raw JSON/CSV reports, checked restart and server RSS measurements.

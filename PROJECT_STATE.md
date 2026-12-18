@@ -1,7 +1,7 @@
 # AtlasDB — project checkpoint
 
 **Date:** 2026-12-18
-**Current phase:** Phase 6 verification and benchmarks; native Windows Phase 6 gate and owner benchmark pending.
+**Current phase:** Phase 7 release packaging and private demo; owner Phase 7 Windows and hosted CI gates pending.
 **Version:** 0.1.0 development identifier — not a public release.
 
 ## Completed and verified
@@ -19,7 +19,7 @@
 - Phase 5 implements EXPIRE and TTL, absolute persisted deadlines with timed mutation replay, bounded server/lazy cleanup and SSTable v2. All existing Phase 4 command response schemas remain stable. Linux 77/77 Debug, Release and ASan+UBSan (leaks off), plus actual Phase 4 to Phase 5 manual data compatibility. See docs/TEST_REPORT.md and storage/protocol docs.
 
 - Phase 5 owner Windows 74/74 across initial 73/74 and separate differential re-test (14.49s after timeout adjustment), manual TTL/reopen passed, main commit c7c6127 and phase-5 tag published. Recorded evidence in test report.
-- Phase 6 adds direct C++ and Python TCP benchmark harness, checked raw samples, throughput/latency, server peak working set, WAL/disk and process recovery. Linux 80/80 Debug, Release, ASan/UBSan (leaks off); 52 actual Release cases with 291,200 measured successful operations, all 16 persistent process reopens verified; see BENCHMARKS.md. Eight-client stress verified. No core format changes. Native Windows Phase 6 and hosted CI pending.
+- Phase 6 adds direct C++ and Python TCP benchmark harness, checked raw samples, throughput/latency, server peak working set, WAL/disk and process recovery. Linux 80/80 Debug, Release, ASan/UBSan (leaks off); 52 actual Release cases with 291,200 measured successful operations, all 16 persistent process reopens verified; see BENCHMARKS.md. Eight-client stress verified. No core format changes. Owner Windows Phase 6 verified across runs: 76/77 initially (bench.math timeout), isolated retest passed in 2.97s with timeout 120s. Raw Windows benchmark 13/13 cases, 72,800 operations, no errors, all four persistent recovery cases verified; owner Phase 6 push not confirmed. Hosted CI pending.
 
 ## Architecture decisions
 
@@ -27,27 +27,33 @@ One mutex protects map, counters, WAL append and sync. Stable directory lock, tr
 
 ## Known limitations
 
-No online LSM or WAL retirement, cache, authentication, TLS, remote bind or multi-key transactions. A full WAL can prevent even deletes. Read-only expiry observation followed by wall-clock rollback across restart can revive an unmodified key; see storage docs. No certified power-loss durability or exactly-once guarantee. Directory metadata not separately synced; CRC cannot authenticate or identify every lost/corrupt suffix. A complete unacknowledged write may replay. No active-file manipulation. No claim of hard process RSS bound or time bound for OS sync. Phase 6 Windows build/runtime, Windows shutdown under active partial clients, hosted CI, TSAN, full leak checks, OOM fault injection pending. Python 3 required to run all process tests. Owner laptop: two cores, ~4 GB RAM; build --parallel 2.
+No online LSM or WAL retirement, cache, authentication, TLS, remote bind or multi-key transactions. A full WAL can prevent even deletes. Read-only expiry observation followed by wall-clock rollback across restart can revive an unmodified key; see storage docs. No certified power-loss durability or exactly-once guarantee. Directory metadata not separately synced; CRC cannot authenticate or identify every lost/corrupt suffix. A complete unacknowledged write may replay. No active-file manipulation. No claim of hard process RSS bound or time bound for OS sync. Phase 7 Windows build/runtime, Windows shutdown under active partial clients, hosted CI, TSAN, full leak checks, OOM fault injection pending. Python 3 required to run all process tests. Owner laptop: two cores, ~4 GB RAM; build --parallel 2.
+
+## Phase 7 scope
+
+Native install/CPack ZIP, disposable end-to-end demo using only installed
+runtime files, protocol health probe, optional Linux container with no
+published ports and non-root user, CI jobs for Release artifacts and
+container smoke. Linux Debug, Release and ASan/UBSan (leaks off) 82/82
+each; installed runtime and extracted CPack ZIP demo passed. Docker CLI
+and daemon unavailable here; image build/run and hosted jobs not verified. No remote endpoint, licensing decision, registry
+publication or GitHub release. See docs/DEPLOYMENT.md.
 
 ## Next gate
 
-Owner: preserve .git and data, extract Phase 6 source over F:/AtlasDB.
-Configure/build fresh Release with MinGW Makefiles, run all 77 applicable
-tests with Python, run the benchmark tool with a new report under
-benchmark-results on F: (default small workload first), share actual output
-and JSON/CSV. Repeat if practical. Hosted CI status remains unverified;
-check GitHub Actions after pushing. Commit and push only after verification;
-tag phase-6. No performance figures attributed to the laptop until a real
-owner report exists. Proceed to Phase 7 release/demo after local evidence
-and remaining release gates reviewed (including licensing and repository
-visibility). No public deployment or release tag without authorization.
+Owner: preserve .git and closed data, extract Phase 7 over F:/AtlasDB.
+Build/test native Release with Python required; run installed demo and
+CPack, review Git status/benchmarks for publication, then push and inspect
+CI. Docker is optional; no installation required on 4 GB laptop. Confirm
+licensing/repository visibility before public version tag or publication.
+Phase 6 tag/push was requested but not confirmed. Phase 8 is portfolio
+documentation and independent interview exercises after release gate.
 
 ## Owner learning exercise
 
-Explain why direct C++ latency is not TCP latency. Compute throughput from
-the total successful operations and elapsed wall seconds. Interpret p95 and
-p99 separately for reads/writes; do not compare sync and buffered as equally
-durable. Explain why two clients can improve throughput, while more clients
-may increase tail latency (engine mutex, client, scheduling). Reproduce a
-benchmark and inspect raw sample counts, storage size and restart timing.
-Describe why process-kill recovery is not physical power-loss verification.
+Explain native install versus a runtime ZIP versus a container, why the
+container uses a named volume and isolated network, why PING alone is
+not a durability check, and why process-kill recovery cannot demonstrate
+physical power-loss safety. Explain the WAL latency trade-off using the
+actual Windows benchmark. Demonstrate persistent SET/GET and expiry,
+and independently modify a small diagnostic/test.

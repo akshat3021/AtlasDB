@@ -1,3 +1,48 @@
+# Verification report — Phase 7 (2026-12-18)
+
+Phase 6 owner evidence: Windows Release 76/77 in 214.00 s; bench.math
+timed out at 15.08 s, then passed independently in 2.97 s after the
+timeout was increased to 120 s. All 77 distinct tests passed across runs,
+not a single clean full run. Owner report windows-pentium-release.json:
+13/13 benchmark cases, 72,800 operations, zero errors, four full process
+recovery checks. Raw P50/P95/P99 independently recomputed. Phase 6
+Git push/tag not confirmed.
+
+Phase 7 Linux GCC 14.2.0 / CMake 3.31.10, Python 3, fresh builds:
+Debug, Release, ASan/UBSan (ASAN_OPTIONS=detect_leaks=0;
+UBSAN_OPTIONS=halt_on_error=1). 82 tests per configuration when Python
+and benchmark target enabled, vs 79 expected on Windows. Two added cases:
+
+- ops.health: real TCP probe PING/STATS, checks no mutation commands,
+  closed port returns failure.
+- release.install: CMake installs into temporary path with spaces;
+  installed executable/version and scripts/docs verified, installed demo
+  exercises CRUD, binary protocol health, TTL, process kill/reopen,
+  offline checkpoint and cleanup.
+
+Commands: cmake -S . -B build-phase7-{debug,release,sanitize} with matching
+CMAKE_BUILD_TYPE and ATLASDB_REQUIRE_PYTHON=ON; sanitizer build sets
+ATLASDB_SANITIZERS=ON. cmake --build <build> --parallel 2 and
+ctest --test-dir <build> --output-on-failure --no-tests=error.
+Final full test runs after demo update:
+
+| Configuration | Tests | Time |
+|---|---:|---:|
+| Debug | 82/82 | 10.48 s |
+| Release | 82/82 | 9.69 s |
+| ASan/UBSan, leaks off | 82/82 | 11.35 s |
+
+Native cmake --install and cpack -C Release ZIP build verified; extracted
+runtime executed --version and demo.
+
+Docker CLI/daemon unavailable in workspace, so Dockerfile and container
+smoke job not executed; sh -n passed, workflow YAML parsed locally.
+Hosted CI, MSVC, Windows Phase 7, physical power loss, full leak testing,
+TSAN and licensing/public-release approval remain pending. No public
+release, Git commit/push or deployment performed.
+
+---
+
 # Verification report — Phase 6
 
 Date: 2026-12-18. Linux x86_64 GCC 14.2.0, CMake 3.31.10, Unix Makefiles,

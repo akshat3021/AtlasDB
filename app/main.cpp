@@ -21,7 +21,7 @@ bool number(std::string_view text, unsigned& value) {
 }
 void print_help() {
     std::cout << "AtlasDB " << atlasdb::version() << '\n'
-              << "Phase 5 in-memory or persistent WAL engine with loopback TCP.\n"
+              << "In-memory or persistent WAL engine with loopback TCP.\n"
               << "Usage: atlasdb [--batch | --serve] [--data-dir PATH [--durability sync|buffered]]\n"
               << "       Server options: --port N --max-clients N --idle-ms N --request-ms N\n"
               << "       atlasdb [--checkpoint | --compact | --checkpoint-get KEY] --data-dir PATH\n"

@@ -3,6 +3,8 @@ project(AtlasDB VERSION 0.1.0 LANGUAGES CXX)
 
 option(ATLASDB_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer (GCC/Clang on Linux)" OFF)
 set(CMAKE_CXX_EXTENSIONS OFF)
+option(ATLASDB_REQUIRE_PYTHON "Fail test configuration if Python is missing" OFF)
+option(ATLASDB_BUILD_BENCHMARK "Build the direct benchmark executable" ON)
 
 function(atlasdb_target_defaults target)
     target_compile_features(${target} PRIVATE cxx_std_17)
@@ -37,9 +39,25 @@ add_executable(atlasdb app/main.cpp)
 target_link_libraries(atlasdb PRIVATE atlasdb_core)
 atlasdb_target_defaults(atlasdb)
 
-add_executable(atlasdb_engine_bench tools/engine_bench.cpp)
-target_link_libraries(atlasdb_engine_bench PRIVATE atlasdb_core)
-atlasdb_target_defaults(atlasdb_engine_bench)
+if(ATLASDB_BUILD_BENCHMARK)
+    add_executable(atlasdb_engine_bench tools/engine_bench.cpp)
+    target_link_libraries(atlasdb_engine_bench PRIVATE atlasdb_core)
+    atlasdb_target_defaults(atlasdb_engine_bench)
+endif()
+
+# Runtime-only install; scripts are portable Python source, not executables.
+install(TARGETS atlasdb RUNTIME DESTINATION bin)
+install(FILES tools/atlas_client.py tools/healthcheck.py tools/demo.py
+    DESTINATION share/atlasdb/tools)
+install(FILES README.md ARCHITECTURE.md CHANGELOG.md docs/PROTOCOL.md
+    docs/STORAGE_FORMAT.md docs/SSTABLE_FORMAT.md docs/DEPLOYMENT.md
+    docs/RELIABILITY_REVIEW.md docs/BENCHMARKS.md docs/TEST_REPORT.md
+    DESTINATION share/atlasdb/docs)
+set(CPACK_PACKAGE_NAME "AtlasDB")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_GENERATOR ZIP)
+set(CPACK_PACKAGE_FILE_NAME "AtlasDB-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
+include(CPack)
 
 include(CTest)
 if(BUILD_TESTING)
@@ -107,10 +125,17 @@ if(BUILD_TESTING)
 
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
+        add_test(NAME ops.health COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/healthcheck_test.py" "$<TARGET_FILE:atlasdb>")
+        add_test(NAME release.install COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/install_smoke.py"
+            "${CMAKE_COMMAND}" "${CMAKE_CURRENT_BINARY_DIR}" "$<CONFIG>")
+        set_tests_properties(ops.health PROPERTIES TIMEOUT 120 LABELS operations)
+        set_tests_properties(release.install PROPERTIES TIMEOUT 240 LABELS operations)
         add_test(NAME bench.math COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/benchmark_test.py" unit)
-        add_test(NAME bench.smoke COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/benchmark_test.py" smoke "$<TARGET_FILE:atlasdb>")
         set_tests_properties(bench.math PROPERTIES TIMEOUT 120 LABELS benchmark)
-        set_tests_properties(bench.smoke PROPERTIES TIMEOUT 180 LABELS benchmark)
+        if(ATLASDB_BUILD_BENCHMARK)
+            add_test(NAME bench.smoke COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/benchmark_test.py" smoke "$<TARGET_FILE:atlasdb>")
+            set_tests_properties(bench.smoke PROPERTIES TIMEOUT 180 LABELS benchmark)
+        endif()
         foreach(case IN ITEMS cli abrupt)
             add_test(NAME checkpoint.${case}
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/process_checkpoint.py"
@@ -140,8 +165,10 @@ if(BUILD_TESTING)
                 "$<TARGET_FILE:atlasdb>" "${case}")
             set_tests_properties(process.${case} PROPERTIES TIMEOUT 30 LABELS storage)
         endforeach()
+    elseif(ATLASDB_REQUIRE_PYTHON)
+        message(FATAL_ERROR "Python3 is required for the full process test suite")
     else()
-        message(STATUS "Python3 not found: process-level crash/lock tests unavailable")
+        message(STATUS "Python3 not found: process-level tests unavailable")
     endif()
 
     foreach(case IN ITEMS help version no_args unknown extra_args batch fresh_session)

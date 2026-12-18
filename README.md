@@ -2,7 +2,7 @@
 
 A lightweight persistent key-value database engine being built from scratch in C++17, focused on storage internals, recovery, networking and measured performance.
 
-**Status: Phase 6 — reliability verification and measured benchmarks.** Phase 5 passed all 74 applicable Windows cases across the initial run and differential-test rerun, plus the manual TTL demonstration; owner pushed commit c7c6127 and tag phase-5. Phase 6 adds a reproducible workload harness, checked raw measurements and reliability review; Windows Phase 6 is pending. The version printed is a development identifier, not a published release.
+**Status: Phase 7 — release packaging and private demo.** Phase 6 passed 80 Linux cases per configuration and all 77 applicable Windows cases across initial and isolated rerun. Actual Windows and Linux benchmarks are recorded. Phase 7 adds native install/ZIP, a disposable demo, read-only health probe, optional isolated container and CI packaging. Windows Phase 7 and hosted CI are pending. The version printed is a development identifier, not a published release.
 
 ## Build and run
 
@@ -201,8 +201,26 @@ new temporary data directories beside the report (F: when run here). JSON
 includes raw latency samples, CSV includes summaries. Choose a new output
 filename for each run; no existing report is overwritten. Optional
 `--repetitions 3` records three repeats. The default small dataset suits a
-two-core/4 GB laptop; see [methodology and actual Linux results](docs/BENCHMARKS.md).
+two-core/4 GB laptop; see [methodology and actual Linux/Windows results](docs/BENCHMARKS.md).
 Do not interpret process-only recovery as power-loss durability.
+
+## Install, demo and packaging (Phase 7)
+
+After a Release build with Python available:
+
+```powershell
+cmake --install build-phase7-release --prefix ./install-phase7
+python .\install-phase7\share\atlasdb\tools\demo.py --exe .\install-phase7\bin\atlasdb.exe --work-dir .
+cpack --config build-phase7-release/CPackConfig.cmake -C Release -B dist
+```
+
+Use the matching build directory name; for a full copy/paste walkthrough,
+see [installation, health checks, backups and isolated Docker](docs/DEPLOYMENT.md).
+The demo creates its own temporary data; it never opens your existing database.
+The optional container is for private local access via docker exec, not a
+public TCP service. No Docker installation is needed for the native demo.
+Release ZIPs require compatible runtime libraries and are not portable
+across arbitrary systems. Review licensing before making a public release.
 
 ## Engineering plan
 

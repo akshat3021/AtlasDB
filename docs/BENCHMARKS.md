@@ -153,3 +153,36 @@ not equivalent to end-to-end TCP.
 ## Interpretation
 
 In this experiment the 256-key single-client buffered write median was 42.2x the sync write median; the modes do not have equivalent durability. Two clients improved mixed memory throughput; four/eight reduced it and increased tail latency. That is an observed local result, not proof that the engine mutex alone caused the reduction (Python, scheduling and loopback also matter). Large-data recovery took longer than small in the measured cases, but one repeat and warm cache do not establish a scaling law. No throughput minimum, production reliability, physical power-loss or comparison against Redis/RocksDB is asserted. Owner Windows results remain pending; cite the exact workload, platform and durability in any resume claim.
+
+
+## Owner Windows baseline (2026-12-18)
+
+Owner-provided raw [JSON report](benchmarks/windows-pentium-release.json).
+Windows 10 build 19045, GCC/MinGW-w64 14.2.0 Release, Python 3.12.10,
+two logical CPUs, 4,194,508,800 bytes physical memory reported; storage
+medium unspecified. One repeat, 256 keys, 128-byte values; same settings
+as small Linux workload. 13/13 cases, 72,800 successful measured operations,
+zero reported errors; all raw nearest-rank P50/P95/P99 values independently
+recomputed and matched. All four persistent cases verified full key recovery
+after process kill. Source revision recorded is Phase 5 with dirty Phase 6
+working tree, not a Phase 6 commit ID. Report contains local build paths.
+
+| Case | ops/s | P95 ms | P99 ms |
+|---|---:|---:|---:|
+| Direct read | 850,326 | 0.0010 | 0.0013 |
+| Direct write | 765,263 | 0.0013 | 0.0017 |
+| Direct mixed | 1,429,184 | 0.0006 | 0.0008 |
+| TCP memory mixed 1c | 6,772 | 0.1536 | 0.2325 |
+| TCP memory mixed 2c | 9,800 | 0.3366 | 0.4219 |
+| TCP memory mixed 4c | 10,484 | 1.2127 | 3.0517 |
+| TCP memory mixed 8c | 11,985 | 0.3084 | 3.3147 |
+| TCP buffered write | 6,894 | 0.1819 | 0.2451 |
+| TCP sync write | 19.5 | 111.1477 | 132.3166 |
+
+Peak server working set across cases 4,694,016 bytes (4.48 MiB).
+Matched write workloads logged 75,972 WAL bytes; mixed logged 48,153.
+Restart-to-listening (ms) buffered write/mixed 373.30/239.62, sync
+write/mixed 55.26/46.84. This includes process startup and scheduling.
+Short workloads, no physical power-loss test, different hardware and
+single Windows run vs three-repeat Linux median; do not infer hardware
+speed ratios or causality from this comparison.

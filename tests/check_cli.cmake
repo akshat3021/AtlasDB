@@ -11,7 +11,7 @@ if(CASE STREQUAL "help")
     set(args --help)
     string(CONCAT expected_out
         "AtlasDB ${VERSION}\n"
-        "Phase 5 in-memory or persistent WAL engine with loopback TCP.\n"
+        "In-memory or persistent WAL engine with loopback TCP.\n"
         "Usage: atlasdb [--batch | --serve] [--data-dir PATH [--durability sync|buffered]]\n"
         "       Server options: --port N --max-clients N --idle-ms N --request-ms N\n"
         "       atlasdb [--checkpoint | --compact | --checkpoint-get KEY] --data-dir PATH\n"
