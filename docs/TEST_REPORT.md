@@ -1,0 +1,207 @@
+# Verification report — Phase 4
+
+Date: 2026-12-18. Linux x86_64 GCC 14.2.0, CMake 3.31.10, Unix Makefiles,
+Python 3. Two build jobs. No added runtime dependencies.
+
+| Configuration | Configure/build | CTest | Wall time |
+|---|---|---:|---:|
+| Debug | Passed | 66/66 | 5.88 s |
+| Release | Passed | 66/66 | 5.86 s |
+| ASan + UBSan (leak detection disabled) | Passed | 66/66 | 6.61 s |
+
+57 existing regressions plus 9 new test cases; same 66 cases repeated, not
+198 distinct tests. No sanitizer diagnostics or compiler warnings observed.
+Full leak scan, TSAN, Windows Phase 4, hosted CI and physical power-loss
+testing pending.
+
+```sh
+cmake -S . -B build-phase4 -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-phase4 --parallel 2
+ctest --test-dir build-phase4 --output-on-failure
+cmake -S . -B build-phase4-release -DCMAKE_BUILD_TYPE=Release
+cmake --build build-phase4-release --parallel 2
+ctest --test-dir build-phase4-release --output-on-failure
+cmake -S . -B build-phase4-sanitize -DCMAKE_BUILD_TYPE=Debug -DATLASDB_SANITIZERS=ON
+cmake --build build-phase4-sanitize --parallel 2
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-phase4-sanitize --output-on-failure
+```
+
+New coverage:
+- sst.golden: independent header/record vectors, binary value, tombstone, empty table.
+- sst.index: 256 unsigned-byte keys, 8 anchors, lookup hits/misses, ordered visit, two concurrent lookups.
+- sst.invalid: every truncation and single-bit corruption of representative table, trailing bytes, duplicate and unordered keys.
+- sst.differential: 12 checkpoints, 480 deterministic mutations against an independent map, 384 checkpoint lookups, WAL confirmed boundary unchanged, generation cap.
+- sst.tombstones: base/delta, stale snapshot, empty vs deleted, explicit compaction, old table reclamation, resurrection and reopen.
+- sst.faults: injected exception at three publication boundaries, old/new visibility and orphan cleanup on retry.
+- sst.corrupt: invalid manifest rejected by checkpoint operations, normal WAL recovery unaffected.
+- checkpoint.cli: separate process CLI, unchanged WAL bytes, stale and refreshed snapshot, deletion, compact, normal GET, invalid mode flags.
+- checkpoint.abrupt: actual separate child exits via std::_Exit(71) at three publication boundaries; fresh processes read the old or new manifest as appropriate. No destructor unwinding; not a physical power failure or arbitrary instruction-boundary kill.
+
+Phase 4 limits documented in SSTABLE_FORMAT.md: offline only, no live SSTable
+lookup or recovery acceleration, no WAL space reclamation, no exact RSS or disk
+bound. Windows with Python should register 63 tests; not executed here.
+
+## Owner-reported Phase 3 Windows evidence
+
+December 18: screenshot shows 54/54 tests passed, total 52.41 seconds, in
+MinGW-w64 Debug on F:/AtlasDB. Manual PING/PONG, SET name Akshat, GET name,
+STATS (persistent=1, durability=sync, healthy=1), and restart followed by
+GET name returning b'Akshat'. Owner execution evidence; not independently run
+in this Linux workspace. This satisfies the local Phase 3 build and smoke gate;
+shutdown with active clients under Windows remains outside the manual smoke.
+
+---
+
+# Verification report — Phase 3
+
+Date: 2026-12-18. Linux x86_64, GCC 14.2.0, CMake 3.31.10, Unix Makefiles, Python 3 stdlib. Two build jobs.
+
+| Configuration | Configure/build | CTest |
+|---|---|---:|
+| Debug | Passed | 57/57 |
+| Release | Passed | 57/57 |
+| ASan + UBSan (leak detection disabled) | Passed | 57/57 |
+
+57 distinct tests, repeated across configurations. No compiler warnings or sanitizer diagnostics observed. Leak detection disabled due to earlier environment restriction. No TSAN or full leak check. Phase 3 native Windows adapter/console shutdown and hosted CI unverified. On Windows with Python, 54 cases are expected (Linux-only OS write failure, path safety, and SIGTERM test excluded).
+
+```sh
+cmake -S . -B build-phase3-debug -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-phase3-debug --parallel 2
+ctest --test-dir build-phase3-debug --output-on-failure
+cmake -S . -B build-phase3-release -DCMAKE_BUILD_TYPE=Release
+cmake --build build-phase3-release --parallel 2
+ctest --test-dir build-phase3-release --output-on-failure
+cmake -S . -B build-phase3-sanitize -DCMAKE_BUILD_TYPE=Debug -DATLASDB_SANITIZERS=ON
+cmake --build build-phase3-sanitize --parallel 2
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-phase3-sanitize --output-on-failure
+```
+
+- 42 Phase 2 regression cases.
+- 4 wire tests: independent byte literals for golden vectors; malformed fields and exact boundaries; engine dispatch/status/STATS mapping.
+- 11 process TCP tests: CRUD with binary key/value and empty values; fragmented header/body and coalesced requests; malformed/oversized frames and disconnect; key/value maximum and rejected overwrite; four concurrent clients (160 successful SETs, 160 GETs, 80 DELETEs, 80 final keys); capacity rejection and slot reuse; idle/trickle deadline; non-reading peer with 32 large queued replies and worker reclamation; persistent recovery after server kill; invalid CLI flags; Linux graceful SIGTERM with idle and partial clients. Real loopback sockets; no simulated transport. The slow-reader test targets send backpressure, not a precise timeliness benchmark.
+- Actual manual loopback run: PING returned PONG and raw binary key/value with NUL and 0xFF round-tripped.
+
+## Owner-reported Phase 2 Windows evidence (2026-12-18)
+
+Owner shared actual PowerShell output for F:/AtlasDB on Windows: GCC 14.2.0 x86_64-UCRT-POSIX (WinLibs), CMake/CTest 3.31.5, GNU Make 4.4.1, MinGW Makefiles Debug, successful configure and build; **40/40 passed, 0 failures, CTest total 23.27s**. Includes WAL replay, truncation, checksum, quota, lock, injected fault, buffered/concurrent, process.crash, process.lock and process.repair. Two Linux-specific tests not registered. This is user-reported execution evidence, not a separate run by this workspace. Native Windows networking, Phase 3, still needs local verification.
+
+---
+
+# Verification report — Phase 2
+
+Date: 2026-12-18. Linux x86_64, GCC 14.2.0, CMake 3.31.10 (temporary workspace install), Unix Makefiles, Python 3. No external engine or test libraries. Two build jobs.
+
+| Configuration | Configure/build | CTest |
+|---|---|---:|
+| Debug | Passed | 42/42 |
+| Release | Passed | 42/42 |
+| ASan + UBSan (leak detection disabled) | Passed | 42/42 |
+
+No compiler warnings or sanitizer diagnostics observed in final runs. 42 distinct tests repeated across configurations, not 126 different tests. LeakSanitizer disabled due to Phase 0 sandbox restriction. Windows adapter, hosted CI, TSAN, physical power-loss and deterministic memory-allocation failure testing not verified.
+
+```sh
+cmake -S . -B build-phase2-debug -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-phase2-debug --parallel 2
+ctest --test-dir build-phase2-debug --output-on-failure
+cmake -S . -B build-phase2-release -DCMAKE_BUILD_TYPE=Release
+cmake --build build-phase2-release --parallel 2
+ctest --test-dir build-phase2-release --output-on-failure
+cmake -S . -B build-phase2-sanitize -DCMAKE_BUILD_TYPE=Debug -DATLASDB_SANITIZERS=ON
+cmake --build build-phase2-sanitize --parallel 2
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-phase2-sanitize --output-on-failure
+```
+
+## Cases
+
+- 25 Phase 1 regression cases (engine, parser, CLI and version).
+- 12 C++ WAL cases: golden vectors, invalid codec frames/max lengths, reopen replay including binary/empty values, every cut before completion of representative SET (37 positions) and DELETE (34 positions) tails including zero, complete corruption/invalid header/sequence/opcode/expiry and invalid partial prefixes, quota, replay-limit mismatch, lock, injected write/sync faults, failed overwrite/delete, buffered mode, concurrent 4-worker append/replay.
+- 5 Python process cases: actual kill after five observed sync-mode ACKs and two restarts; concurrent process refusal and lock release after kill; buffered reopen and repair warning/complete CRC refusal; actual Linux short write using RLIMIT_FSIZE (+4 bytes) with fail-closed reads/writes and successful recovery; Linux symlink/FIFO/lock-symlink refusal.
+
+The write/sync fault hook is deterministic test-only injection; the OS file-size limit test exercises a real partial native write followed by EFBIG. The crash test kills a process after stdout ACK, not the OS or power supply. The complete uncertain append in the simulated sync-failure test is recovered; the engine does not claim the failed operation was absent from storage. Corrupt complete files are compared byte-for-byte after failed startup. Storage coverage is correctness only, not performance.
+
+---
+
+# Verification report — Phase 1
+
+Date: 2026-12-18. Linux x86_64, GCC 14.2.0, CMake 3.31.10 (temporary install), Unix Makefiles. No third-party runtime dependencies. All builds used two parallel jobs.
+
+## Observed results
+
+| Configuration | Configure/build | CTest |
+|---|---|---|
+| Debug | Passed | 25/25 |
+| Release | Passed | 25/25 |
+| ASan + UBSan (leak detection disabled) | Passed | 25/25 |
+
+No compiler warnings or ASan/UBSan diagnostics observed. Leak detection disabled because of the Phase 0 execution-environment failure; this does not establish absence of leaks. UBSan halts on undefined behavior. Full leak checks, ThreadSanitizer, Windows/MSVC and hosted GitHub Actions remain unverified.
+
+```sh
+cmake -S . -B build-phase1-debug -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-phase1-debug --parallel 2
+ctest --test-dir build-phase1-debug --output-on-failure
+cmake -S . -B build-phase1-release -DCMAKE_BUILD_TYPE=Release
+cmake --build build-phase1-release --parallel 2
+ctest --test-dir build-phase1-release --output-on-failure
+cmake -S . -B build-phase1-sanitize -DCMAKE_BUILD_TYPE=Debug -DATLASDB_SANITIZERS=ON
+cmake --build build-phase1-sanitize --parallel 2
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-phase1-sanitize --output-on-failure
+```
+
+25 distinct CTest cases, repeated across configurations, not 75 separate tests.
+
+| Suite | Count | Cases |
+|---|---:|---|
+| Build information | 1 | CMake version matches core library |
+| Engine | 11 | CRUD; binary/empty values; ownership; invalid keys; size limits; aggregate payload/key-count caps; overwrite accounting/counters; zero limits; default max key/value; deterministic 3,000-step reference-model comparison; four-thread concurrent read/write/delete |
+| Parser and session | 6 | Grammar; malformed text/NUL/control/non-ASCII input; full transcript; oversized line drain and value boundary; binary output escaping; CRLF, EOF, input error |
+| Process CLI | 7 | help, version, interactive no-args, unknown, extra args, batch transcript, process restart is deliberately empty |
+
+Concurrency test: four workers × 500 iterations; 8,000 read attempts and 6,001 write attempts including initial seed, exact final one-key state and whole-value reads. This is a correctness test, not a throughput benchmark, and not proof of absence of races. The randomized test validates status, values, key count and payload bytes against an independent reference map at each step. Configurable small-cap tests verify aggregate boundaries without large allocations.
+
+Limitations: no deterministic allocation failure injection, no persistence/crash-recovery/network/expiry tests yet, no disk or process-RSS claims. Binary safety applies to C++ engine API; CLI input is ASCII only. No production claims.
+
+---
+
+# Verification report — Phase 0
+
+Date: 2026-12-18. Workspace: Linux x86_64, GCC 14.2.0, Git 2.56.1, CMake 3.31.10 (installed in a temporary directory because CMake was absent), Make generator. No external project dependencies installed. Windows and GitHub-hosted CI not executed. This is foundation verification, not database verification.
+
+## Commands and observed result
+
+Run from repository root with CMake and CTest on PATH.
+
+```sh
+cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-debug --parallel 2
+ctest --test-dir build-debug --output-on-failure
+
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
+cmake --build build-release --parallel 2
+ctest --test-dir build-release --output-on-failure
+
+cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug -DATLASDB_SANITIZERS=ON
+cmake --build build-sanitize --parallel 2
+ctest --test-dir build-sanitize --output-on-failure
+# Local retry only, due to LeakSanitizer environment error:
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-sanitize --output-on-failure
+```
+
+| Configuration | Configure/build | Tests | Notes |
+|---|---|---|---|
+| Debug | pass | 6/6 | No compiler warnings observed. |
+| Release | pass | 6/6 | No compiler warnings observed. |
+| ASan + UBSan, default | pass | 0/6 | LeakSanitizer reported a fatal error and that it does not work under ptrace; test run exit 8. |
+| ASan + UBSan, leak detection off | existing sanitizer build | 6/6 | Retry with detect_leaks=0, UBSan halt_on_error=1, no sanitizer diagnostics observed. Leak testing remains unverified. |
+
+Six distinct tests, repeated across configurations (not eighteen different features). The release executable returned `AtlasDB 0.1.0` for --version.
+
+| Test | What is verified |
+|---|---|
+| unit.build_info | Core library version equals the CMake version, independent of NDEBUG. |
+| cli.help | Exact expected stdout, empty stderr, exit 0. |
+| cli.version | Exact version output, empty stderr, exit 0. |
+| cli.no_args | Default help behaviour, exit 0. |
+| cli.unknown | Unknown option rejected, exact error, exit 2. |
+| cli.extra_args | Unexpected extra argument rejected, exact error, exit 2. |
+
+CI workflow is present for Ubuntu 24.04 and Windows Server 2022 Debug/Release and Linux sanitizers; jobs have not run here. No native Windows compiler was tested. No storage, crash, network, concurrency, expiry, performance or security tests are applicable yet. Full leak detection must be checked in CI or on an unrestricted host. CMake 3.20 lower-bound compatibility is planned, not empirically verified.
