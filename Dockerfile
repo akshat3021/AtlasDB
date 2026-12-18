@@ -2,7 +2,7 @@
 FROM debian:bookworm-slim AS build
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake python3 && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
-COPY CMakeLists.txt README.md ARCHITECTURE.md CHANGELOG.md ./
+COPY CMakeLists.txt README.md ARCHITECTURE.md CHANGELOG.md LICENSE ./
 COPY app/ app/
 COPY include/ include/
 COPY src/ src/

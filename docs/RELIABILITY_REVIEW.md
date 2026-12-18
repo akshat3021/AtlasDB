@@ -21,14 +21,11 @@ audit, penetration test, certification or proof of absence of defects.
 
 - Debug, Release and Linux ASan/UBSan (leak detection disabled in this
   environment), with actual test counts in TEST_REPORT.md.
-- Native Windows MinGW reported Phase 5 baseline verified across runs; Phase 6
-  native Windows run and benchmark report pending.
-- Existing GitHub Actions workflow requests Ubuntu/Windows Debug/Release and
-  Linux sanitizers. Hosted runs have not been inspected or certified here.
+- Native Windows MinGW Phase 7 Release 79/79 in 85.42 seconds; installed demo and ZIP generation passed, per owner log. Phase 6 raw Windows benchmark is recorded.
+- GitHub Actions workflow requests Ubuntu/Windows Debug/Release, Linux sanitizers, release artifacts and isolated container tests. Hosted runs have not been inspected or certified here.
 - No full leak scan, TSAN, long-running soak, fuzz campaign, physical power-loss
   simulation or Windows active-client console shutdown test was performed.
-- Before a public release: keep loopback-only default, verify native Windows
-  Phase 6 and hosted build evidence, review docs/license, repeat measurements
+- Before a public release: keep loopback-only default, verify hosted build evidence, review docs/license, repeat measurements
   under stated workload and hardware, and publish only accurately labeled data.
 
 No new security exposure or database protocol/format change is introduced by

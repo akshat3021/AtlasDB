@@ -1,7 +1,7 @@
 # AtlasDB — project checkpoint
 
 **Date:** 2026-12-18
-**Current phase:** Phase 7 release packaging and private demo; owner Phase 7 Windows and hosted CI gates pending.
+**Current phase:** Phase 8 portfolio and release review; final owner verification/public version publication pending.
 **Version:** 0.1.0 development identifier — not a public release.
 
 ## Completed and verified
@@ -19,7 +19,7 @@
 - Phase 5 implements EXPIRE and TTL, absolute persisted deadlines with timed mutation replay, bounded server/lazy cleanup and SSTable v2. All existing Phase 4 command response schemas remain stable. Linux 77/77 Debug, Release and ASan+UBSan (leaks off), plus actual Phase 4 to Phase 5 manual data compatibility. See docs/TEST_REPORT.md and storage/protocol docs.
 
 - Phase 5 owner Windows 74/74 across initial 73/74 and separate differential re-test (14.49s after timeout adjustment), manual TTL/reopen passed, main commit c7c6127 and phase-5 tag published. Recorded evidence in test report.
-- Phase 6 adds direct C++ and Python TCP benchmark harness, checked raw samples, throughput/latency, server peak working set, WAL/disk and process recovery. Linux 80/80 Debug, Release, ASan/UBSan (leaks off); 52 actual Release cases with 291,200 measured successful operations, all 16 persistent process reopens verified; see BENCHMARKS.md. Eight-client stress verified. No core format changes. Owner Windows Phase 6 verified across runs: 76/77 initially (bench.math timeout), isolated retest passed in 2.97s with timeout 120s. Raw Windows benchmark 13/13 cases, 72,800 operations, no errors, all four persistent recovery cases verified; owner Phase 6 push not confirmed. Hosted CI pending.
+- Phase 6 adds direct C++ and Python TCP benchmark harness, checked raw samples, throughput/latency, server peak working set, WAL/disk and process recovery. Linux 80/80 Debug, Release, ASan/UBSan (leaks off); 52 actual Release cases with 291,200 measured successful operations, all 16 persistent process reopens verified; see BENCHMARKS.md. Eight-client stress verified. No core format changes. Owner Windows Phase 6 verified across runs: 76/77 initially (bench.math timeout), isolated retest passed in 2.97s with timeout 120s. Raw Windows benchmark 13/13 cases, 72,800 operations, no errors, all four persistent recovery cases verified; owner Phase 6 push not confirmed. Hosted CI pending at that phase; see Phase 7 evidence below.
 
 ## Architecture decisions
 
@@ -27,7 +27,7 @@ One mutex protects map, counters, WAL append and sync. Stable directory lock, tr
 
 ## Known limitations
 
-No online LSM or WAL retirement, cache, authentication, TLS, remote bind or multi-key transactions. A full WAL can prevent even deletes. Read-only expiry observation followed by wall-clock rollback across restart can revive an unmodified key; see storage docs. No certified power-loss durability or exactly-once guarantee. Directory metadata not separately synced; CRC cannot authenticate or identify every lost/corrupt suffix. A complete unacknowledged write may replay. No active-file manipulation. No claim of hard process RSS bound or time bound for OS sync. Phase 7 Windows build/runtime, Windows shutdown under active partial clients, hosted CI, TSAN, full leak checks, OOM fault injection pending. Python 3 required to run all process tests. Owner laptop: two cores, ~4 GB RAM; build --parallel 2.
+No online LSM or WAL retirement, cache, authentication, TLS, remote bind or multi-key transactions. A full WAL can prevent even deletes. Read-only expiry observation followed by wall-clock rollback across restart can revive an unmodified key; see storage docs. No certified power-loss durability or exactly-once guarantee. Directory metadata not separately synced; CRC cannot authenticate or identify every lost/corrupt suffix. A complete unacknowledged write may replay. No active-file manipulation. No claim of hard process RSS bound or time bound for OS sync. Phase 8 Windows build/runtime, Windows shutdown under active partial clients, Phase 8 hosted CI, TSAN, full leak checks, OOM fault injection pending. Python 3 required to run all process tests. Owner laptop: two cores, ~4 GB RAM; build --parallel 2.
 
 ## Phase 7 scope
 
@@ -36,24 +36,37 @@ runtime files, protocol health probe, optional Linux container with no
 published ports and non-root user, CI jobs for Release artifacts and
 container smoke. Linux Debug, Release and ASan/UBSan (leaks off) 82/82
 each; installed runtime and extracted CPack ZIP demo passed. Docker CLI
-and daemon unavailable here; image build/run and hosted jobs not verified. No remote endpoint, licensing decision, registry
-publication or GitHub release. See docs/DEPLOYMENT.md.
+and daemon unavailable here; image build/run not independently verified.
+Owner Phase 7 Windows Release 79/79 in 85.42s, installed demo and
+CPack ZIP (149,441 bytes) generated. Owner reported successful push and all
+Phase 7 hosted CI jobs passed including Docker; run logs/commit not independently
+inspected. No remote endpoint, registry publication or GitHub release. See docs/DEPLOYMENT.md.
 
-## Next gate
+## Phase 8 scope
 
-Owner: preserve .git and closed data, extract Phase 7 over F:/AtlasDB.
-Build/test native Release with Python required; run installed demo and
-CPack, review Git status/benchmarks for publication, then push and inspect
-CI. Docker is optional; no installation required on 4 GB laptop. Confirm
-licensing/repository visibility before public version tag or publication.
-Phase 6 tag/push was requested but not confirmed. Phase 8 is portfolio
-documentation and independent interview exercises after release gate.
+Recruiter-facing README, Mermaid architecture/write/replay diagrams, detailed
+usage reference, release review, actual benchmark evidence, portfolio/demo
+and interview learning material. Recomputed all three raw JSON reports:
+65 cases, 364,000 successful measured operations, zero errors, 20 persistent
+recoveries verified by harness. Nearest-rank percentiles independently match.
+No database source, storage or protocol change. Linux final CTest Debug,
+Release, ASan/UBSan (leaks disabled) each 82/82. Native package now includes
+an MIT license notice (selected at owner request) and runtime-specific README;
+copyright/distribution rights and visibility must be confirmed by owner before
+release. No public version tag or publication performed.
+
+## Final gate
+
+Owner: validate source handoff on Windows (79 tests), install, demo, CPack;
+review staged files and rights/visibility; push Phase 8 and inspect the new
+workflow run. Phase 7 workflow passed according to owner; Phase 8 hosted
+run pending. Complete independent learning exercises in
+docs/INTERVIEW_GUIDE.md. Review docs/RELEASE_REVIEW.md before creating the
+v0.1.0 version tag and public release. No claim of production readiness.
 
 ## Owner learning exercise
 
-Explain native install versus a runtime ZIP versus a container, why the
-container uses a named volume and isolated network, why PING alone is
-not a durability check, and why process-kill recovery cannot demonstrate
-physical power-loss safety. Explain the WAL latency trade-off using the
-actual Windows benchmark. Demonstrate persistent SET/GET and expiry,
-and independently modify a small diagnostic/test.
+Trace binary framing through engine mutation and WAL append, explain
+uncertain acknowledgement, TTL replay and offline checkpoints. Reproduce
+the demo and compare measured latency/throughput in matched workloads.
+Complete a small independent test modification and explain results.

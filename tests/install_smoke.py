@@ -15,8 +15,8 @@ def main():
         exe = prefix / "bin" / ("atlasdb.exe" if sys.platform == "win32" else "atlasdb")
         scripts = prefix / "share" / "atlasdb" / "tools"
         docs = prefix / "share" / "atlasdb" / "docs"
-        for file in [exe, scripts / "atlas_client.py", scripts / "healthcheck.py",
-                     scripts / "demo.py", docs / "DEPLOYMENT.md", docs / "STORAGE_FORMAT.md"]:
+        for file in [exe, prefix / "LICENSE", scripts / "atlas_client.py", scripts / "healthcheck.py",
+                     scripts / "demo.py", prefix / "share" / "atlasdb" / "README.md", docs / "DEPLOYMENT.md", docs / "STORAGE_FORMAT.md"]:
             if not file.is_file():
                 raise RuntimeError(f"Missing installed file: {file.name}")
         result = subprocess.run([str(exe), "--version"], capture_output=True, text=True,

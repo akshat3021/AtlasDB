@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — Phase 8 (2026-12-18)
+
+- Reworked README for portfolio review; architecture/recovery diagrams, usage, release audit and interview/demo/resume guides.
+- Recorded owner Phase 7 Windows 79/79, installed demo, ZIP generation and owner-reported successful hosted CI/Docker workflow.
+- Recomputed percentile and operation totals across 65 raw benchmark cases (364,000 operations).
+- Selected MIT at owner request and added notice to runtime packages; separate runtime README fixes source-only build instructions in packaged copy.
+- No engine or wire/storage changes. Release pending final owner/CI verification and publication approval.
+
 ## Unreleased — Phase 7 (2026-12-18)
 
 - Added CMake runtime install and CPack ZIP targets, installed demo and read-only health probe.

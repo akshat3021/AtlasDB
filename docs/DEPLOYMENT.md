@@ -96,5 +96,6 @@ resource constraints, not promises that AtlasDB can never be OOM-killed.
 CI builds/test matrix, sanitizer suite, Release ZIP artifacts and a separate
 container smoke job (health, nonroot, isolated network, graceful stop,
 volume persistence). Results must be checked after push. No automatic
-registry push, public endpoint, GitHub release or deployment. Owner must
-approve licensing and repository visibility before public release.
+registry push, public endpoint, GitHub release or deployment. MIT was selected at the owner’s request; confirm distribution rights and
+repository visibility before public release. Owner reported Phase 7 CI passed;
+Phase 8 jobs are pending.

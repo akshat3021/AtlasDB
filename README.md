@@ -1,238 +1,230 @@
 # AtlasDB
 
-A lightweight persistent key-value database engine being built from scratch in C++17, focused on storage internals, recovery, networking and measured performance.
+**A persistent key-value database built from scratch in C++17.**
 
-**Status: Phase 7 — release packaging and private demo.** Phase 6 passed 80 Linux cases per configuration and all 77 applicable Windows cases across initial and isolated rerun. Actual Windows and Linux benchmarks are recorded. Phase 7 adds native install/ZIP, a disposable demo, read-only health probe, optional isolated container and CI packaging. Windows Phase 7 and hosted CI are pending. The version printed is a development identifier, not a published release.
+AtlasDB explores how a database works below the API: binary-safe data,
+write-ahead logging, crash recovery, concurrent TCP clients, expiration
+and immutable storage checkpoints. The live engine is an in-memory hash
+index reconstructed from a persistent log; it is deliberately single-node
+and local-only.
 
-## Build and run
+[Quick start](#quick-start) · [Architecture](#architecture) ·
+[Performance](#measured-performance) · [Engineering notes](#engineering-notes)
 
-Requirements: CMake 3.20+, a C++17 compiler (GCC 10+, Clang 12+, or Visual Studio 2022 with Desktop development with C++), and Git for development. No external runtime dependencies, Docker, database services or package manager libraries are required. These are supported-toolchain targets, not a claim that each version has been tested.
+| 82/82 Linux tests | 79/79 Windows tests | 364,000 measured operations |
+| :---: | :---: | :---: |
+| Debug, Release, ASan/UBSan* | Native MinGW Release | 65 Phase 6 benchmark cases |
 
-Linux (GCC/Make, two parallel jobs):
+*Linux sanitizer checks ran with leak detection disabled. Windows test
+counts are from the owner’s Phase 7 log. Benchmark operations refer to
+the previously recorded Phase 6 runs, not regression tests or a workload SLA.
 
-```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
-cmake --build build --parallel 2
-ctest --test-dir build --output-on-failure
-./build/atlasdb
+## What it does
+
+- **Storage:** optional checksummed WAL with ordered replay, exclusive
+  directory ownership, incomplete-tail repair and fail-closed corruption handling.
+- **Concurrency:** bounded TCP workers, byte-safe framed requests, explicit
+  limits and deadlines; a single engine mutex protects shared state.
+- **Expiry:** persistent absolute TTL timestamps, lazy removal and bounded sweeps.
+- **Checkpoints:** sorted immutable SSTables, sparse anchors, tombstones,
+  manifest publication and offline compaction.
+- **Operations:** command-line shell, Python client and health probe, benchmark
+  harness, automated demo, CMake install and ZIP packaging. Optional isolated
+  Docker configuration and GitHub Actions workflow.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    CLI["Local command-line shell"] --> Engine
+    Client["Python / binary TCP client"] --> Socket["Loopback TCP server<br/>bounded workers + frame validation"]
+    Socket --> Engine["Engine<br/>shared mutex"]
+    Engine --> Map["In-memory hash index<br/>keys and values"]
+    Engine --> TTL["Ordered deadline index"]
+    Engine --> WAL["Write-ahead log<br/>CRC + native sync policy"]
+    WAL --> Disk[("Private data directory<br/>atlas.wal + atlas.lock")]
+    Disk -. "startup replay" .-> Engine
+    Engine -. "offline snapshot / delta" .-> SST["Immutable SSTables<br/>sparse index + tombstones"]
+    SST --> Manifest["Generation manifest"]
 ```
 
-Windows (PowerShell with GCC 14.2.0 MinGW-w64 and CMake on PATH, matching owner setup):
+The WAL is the recovery authority. SSTables are derived offline checkpoint
+views; normal GET does not read them and compaction does not retire the WAL.
+See [architecture](ARCHITECTURE.md) for design decisions and failure boundaries,
+and [storage format](docs/STORAGE_FORMAT.md) for the exact replay contract.
+
+## Quick start
+
+Requires a C++17 toolchain, CMake 3.20+ and Python 3 for the full tests/demo.
+No database server, external C++ library or Docker installation is required.
+Verified with GCC 14.2 on Linux and MinGW-w64 on Windows.
+
+**Windows / PowerShell (MinGW on PATH)**
 
 ```powershell
-cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Debug
+cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DATLASDB_REQUIRE_PYTHON=ON
 cmake --build build --parallel 2
 ctest --test-dir build --output-on-failure
-.\build\atlasdb.exe
+python tools/demo.py --exe .\build\atlasdb.exe --work-dir .
 ```
 
-For Visual Studio 2022, use its generator and --config Debug; that compiler has not been verified here. The installed compiler must actually support C++17; legacy MinGW/GCC 6 is not the targeted toolchain.
-
-Linux sanitizers (separate build):
+**Linux**
 
 ```sh
-cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DATLASDB_SANITIZERS=ON
-cmake --build build-asan --parallel 2
-ctest --test-dir build-asan --output-on-failure
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DATLASDB_REQUIRE_PYTHON=ON
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure
+python3 tools/demo.py --exe build/atlasdb --work-dir .
 ```
 
-## Try the database
+The demo creates a fresh temporary database, uses a dynamically assigned
+loopback port, tests commands, kills and reopens the process, checks persistent
+state and an offline checkpoint, and removes its temporary data. It prints:
 
 ```text
-atlasdb> SET name Akshat
+PASS: loopback CRUD, TTL and health
+PASS: process-kill recovery
+PASS: offline checkpoint lookup
+DEMO PASSED (temporary data removed)
+```
+
+### Interactive session
+
+Windows: run `.\build\atlasdb.exe`. Linux: run `./build/atlasdb`.
+
+```text
+atlasdb> SET project AtlasDB
 OK
-atlasdb> GET name
-VALUE "Akshat"
-atlasdb> EXISTS name
+atlasdb> GET project
+VALUE "AtlasDB"
+atlasdb> EXISTS project
 1
-atlasdb> STATS
-keys=1 payload_bytes=10 read_ops=2 write_ops=1
-atlasdb> DELETE name
+atlasdb> TTL project
+-1
+atlasdb> EXPIRE project 0
 OK
-atlasdb> GET name
+atlasdb> GET project
 NOT_FOUND
 atlasdb> QUIT
 ```
 
-Use double quotes for spaces and empty values (e.g. `SET "full name" ""`).
-Commands are case-insensitive; keys and values are case-sensitive. Use `--batch` for
-one command per line without prompts. See [the CLI grammar](docs/PROTOCOL.md).
+Without a data directory the shell is volatile. The text shell accepts
+printable ASCII; binary keys/values are available via C++ and TCP.
 
-The engine supports arbitrary byte strings through its C++ API. The terminal parser
-accepts printable ASCII only. Limits: 1 KiB key, 1 MiB value, 100,000 keys and 32 MiB
-of live key/value bytes by default. These are not total process-memory guarantees.
+### Persistent TCP server
 
-## Persistent mode
+In a fresh, private directory, use two terminals. Windows:
 
-Without `--data-dir`, the CLI remains volatile. To use persistence, start it with
-an explicit private data directory (parent must exist). Sync is the default.
+```powershell
+.\build\atlasdb.exe --serve --port 6380 --data-dir .\data-readme-demo
+```
 
-Linux:
+Linux: `./build/atlasdb --serve --port 6380 --data-dir ./data-readme-demo`.
+
+From the second terminal:
 
 ```sh
-printf 'SET name Akshat\nQUIT\n' | ./build/atlasdb --batch --data-dir ./data
-printf 'GET name\nSTATS\n' | ./build/atlasdb --batch --data-dir ./data
-```
-
-Windows (PowerShell / MinGW):
-
-```powershell
-.\build\atlasdb.exe --data-dir .\data
-# SET name Akshat, then QUIT
-.\build\atlasdb.exe --data-dir .\data
-# GET name
-```
-
-The directory contains `atlas.wal` and a permanent `atlas.lock` file.
-Use only one running owner; never delete/modify active storage files.
-Optional `--durability buffered` trades per-write OS sync for faster acknowledgment
-without a power-loss guarantee. The default WAL cap is 256 MiB; checkpoint compaction does not shrink it.
-`STATS` shows confirmed WAL bytes, repaired tail bytes, sync policy and health.
-A repaired incomplete tail emits a warning; complete corruption rejects startup.
-If an IO_ERROR occurs, close and reopen; a complete unacknowledged write can reappear.
-See [storage format and durability](docs/STORAGE_FORMAT.md) for exact semantics.
-
-For process-level crash, lock and failure tests, install Python 3 (standard library
-only). CMake detects it and reports when these tests are unavailable.
-
-## TCP server and client (Phase 3)
-
-Use two terminals. Start the loopback-only server in the first:
-
-```powershell
-.\build\atlasdb.exe --serve --port 6380 --data-dir .\data
-```
-
-Linux equivalent: `./build/atlasdb --serve --port 6380 --data-dir ./data`.
-Without --data-dir the server uses volatile memory. Stop the server using Ctrl+C.
-Do not run the local CLI on the same persistent directory while the server is active.
-
-Second terminal (Python 3, no third-party libraries):
-
-```powershell
 python tools/atlas_client.py PING
-python tools/atlas_client.py SET name Akshat
-python tools/atlas_client.py GET name
-python tools/atlas_client.py STATS
+python tools/atlas_client.py SET project AtlasDB
+python tools/atlas_client.py GET project
+python tools/healthcheck.py
 ```
 
-Another client can connect concurrently. Binary-safe Python API:
+Stop the server with Ctrl+C, then restart against the same directory to
+retrieve the value again. Do not open the same directory from another
+database process. **Do not expose this server to the public internet.**
 
-```python
-from tools.atlas_client import Client
+| Command | Purpose |
+|---|---|
+| SET / GET | Write or read a key |
+| DELETE / EXISTS | Delete or test key presence |
+| EXPIRE / TTL | Set expiry or inspect remaining lifetime |
+| PING / STATS | Health response and engine counters |
 
-with Client(port=6380) as client:
-    print(client.command("SET", b"k\x00", b"\xff"))
-    print(client.command("GET", b"k\x00"))
-```
+More examples (binary API, expiration, offline checkpoints, compaction and
+sanitizers): [usage reference](docs/USAGE.md).
 
-The listener binds only to IPv4 loopback and does not support authentication/TLS.
-Do not forward its port to the public internet. Default 8 clients, 30-second idle
-deadline, 5-second absolute frame/read and response/write deadlines. See the exact
-[wire protocol](docs/PROTOCOL.md) for flags, response fields and failure behavior.
-Python 3 is required for all process tests and the included client.
+## Measured performance
 
-## Offline SSTable checkpoints (Phase 4)
+These are **actual short local Phase 6 Release workloads**, not a comparison
+to other databases or promised capacity. Each case initially has 256 keys
+and 128-byte values. Direct operation timings include validation and
+benchmark bookkeeping; TCP results include protocol/client overhead.
 
-Stop the server first (Ctrl+C); use a separate private demo directory:
+| Workload (ops/s) | Linux workspace median of 3 | Windows laptop, 1 run |
+|---|---:|---:|
+| Direct read | 7,725,847 | 850,326 |
+| Direct write | 6,072,597 | 765,263 |
+| Direct mixed | 6,845,789 | 1,429,184 |
+| TCP memory mixed, 1 client | 29,578 | 6,772 |
+| TCP memory mixed, 8 clients | 13,412 | 11,985 |
+| TCP buffered write | 36,134 | 6,894 |
+| TCP synchronous write | 857 | 19.5 |
+
+Windows: Intel dual-core laptop, approximately 4 GiB RAM, MinGW GCC 14.2;
+peak server working set 4.48 MiB across these small cases, all four persistent
+process-reopen checks passed. Linux measurements ran on a different shared
+workspace. Results are not controlled cross-hardware comparisons. The
+buffered/sync throughput difference comes with different acknowledgment
+and durability guarantees.
+
+[Methodology, raw reports and reproducibility](docs/BENCHMARKS.md).
+
+Run your own Release benchmark with a new output filename:
 
 ```powershell
-"SET name Akshat", "SET old value" | .\build\atlasdb.exe --batch --data-dir .\checkpoint-demo
-.\build\atlasdb.exe --checkpoint --data-dir .\checkpoint-demo
-"DELETE old", "SET name AtlasDB" | .\build\atlasdb.exe --batch --data-dir .\checkpoint-demo
-.\build\atlasdb.exe --checkpoint --data-dir .\checkpoint-demo
-.\build\atlasdb.exe --checkpoint-get old --data-dir .\checkpoint-demo
-.\build\atlasdb.exe --checkpoint-get name --data-dir .\checkpoint-demo
-.\build\atlasdb.exe --compact --data-dir .\checkpoint-demo
+python tools/benchmark.py --exe .\build\atlasdb.exe --output .\benchmark-results\local.json
 ```
 
-The lookup returns NOT_FOUND for old and VALUE_HEX 41746c61734442 for name.
-Two generations merge into one after compaction. The checkpoint lookup is
-explicitly a historical view, stale until refreshed. Live GET is unchanged.
-See [SSTable and manifest format](docs/SSTABLE_FORMAT.md) for ordering, bounds,
-failure semantics and limitations.
+For Linux use `python3` and `build/atlasdb`. The harness records validated
+operation counts, latency percentiles, working set, log bytes and process
+restart-to-listening latency, with isolated temporary data.
 
-## Expiration (Phase 5)
+## Install and package
 
-```powershell
-"SET session token", "TTL session", "EXPIRE session 3", "TTL session" | .\build\atlasdb.exe --batch --data-dir .\data-phase5-demo
-Start-Sleep -Seconds 4
-"GET session", "TTL session", "STATS" | .\build\atlasdb.exe --batch --data-dir .\data-phase5-demo
+After building:
+
+```sh
+cmake --install build --prefix ./install-atlasdb
+cpack --config build/CPackConfig.cmake -C Release -B dist
 ```
 
-TTL is -1 for a live permanent key, otherwise positive whole seconds rounded up;
-after the deadline GET and TTL return NOT_FOUND. EXPIRE 0 deletes immediately.
-SET clears a previous deadline. EXPIRE accepts 0 through 31,536,000 seconds.
-The countdown persists across normal forward-time restarts. TCP clients may
-also send `python tools/atlas_client.py EXPIRE session 3` and
-`python tools/atlas_client.py TTL session` (with server on default port).
+The runtime ZIP contains the executable, client tools and documentation;
+it requires compatible system/compiler runtime libraries. See
+[deployment](docs/DEPLOYMENT.md) for the installed demo, native runtime
+requirements, backup procedure and optional private Docker configuration.
+The repository workflow tests Windows/Linux and builds package artifacts;
+the owner reported all Phase 7 jobs passed (including Docker); Phase 8 results must be inspected separately.
 
-The server's accept loop sweeps at most 64 due keys per iteration (100 ms idle
-poll); the local CLI uses lazy cleanup and mutation sweeps. A sorted deadline
-index holds at most one node per expiring key. STATS and checkpoint drain all
-due entries deliberately, so they can cost O(key count log key count).
-Logical payload/key, WAL, frame and connection caps still apply. Expiration
-reclaims memory/classified live payload even if the WAL is full; the WAL
-itself is not shortened. TTL metadata adds overhead, not included in payload
-limits. Optional Bloom filter/cache are deferred because normal GET already
-uses the in-memory map.
+## Engineering notes
 
-**Back up closed data before upgrading.** Phase 5 reads Phase 4 WALs/tables.
-After timed records have been written, do not reopen the same data using an
-older binary. A Git source tag does not downgrade data. See the
-[WAL timed extension and clock caveats](docs/STORAGE_FORMAT.md) and
-[expiry-aware checkpoints](docs/SSTABLE_FORMAT.md).
+| Path | Responsibility |
+|---|---|
+| `app/` | Entry point and CLI options |
+| `include/atlasdb/` | Engine, protocol and storage interfaces |
+| `src/` | Engine, WAL/codec, server, protocol, SSTable implementation |
+| `tests/` | Unit, reference-model, fault, TCP and process tests |
+| `tools/` | Python client, benchmark, health probe and demo |
+| `docs/` | Formats, measurement evidence and operations |
 
-## Run benchmarks (Phase 6)
+- [Architecture and write/recovery flows](ARCHITECTURE.md)
+- [Protocol and text grammar](docs/PROTOCOL.md)
+- [WAL and replay](docs/STORAGE_FORMAT.md) · [SSTable checkpoints](docs/SSTABLE_FORMAT.md)
+- [Test evidence](docs/TEST_REPORT.md) · [Reliability review](docs/RELIABILITY_REVIEW.md)
+- [Release audit and checklist](docs/RELEASE_REVIEW.md) · [Changelog](CHANGELOG.md)
 
-Build a Release configuration (not Debug or sanitizers):
+### Scope and limitations
 
-```powershell
-cmake -S . -B build-phase6-release -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
-cmake --build build-phase6-release --parallel 2
-ctest --test-dir build-phase6-release --output-on-failure
-python tools/benchmark.py --exe .\build-phase6-release\atlasdb.exe --output .\benchmark-results\windows.json
-```
+AtlasDB targets a working local portfolio database, not a production database
+service. It has no authentication, TLS, remote binding, SQL, replication,
+multi-key transactions or online LSM. Default live payload is 32 MiB; this
+is not a process-memory cap. WAL is capped at 256 MiB and is not retired
+by checkpointing. Process-kill recovery is not certified power-loss safety.
+No automatic mutation retries. See [reliability review](docs/RELIABILITY_REVIEW.md)
+for residual risks.
 
-The harness measures direct C++ and loopback TCP, several client counts,
-memory/buffered/sync modes, P50/P95/P99, peak server working set, WAL bytes and
-process restart-to-listening latency. It verifies expected values and uses
-new temporary data directories beside the report (F: when run here). JSON
-includes raw latency samples, CSV includes summaries. Choose a new output
-filename for each run; no existing report is overwritten. Optional
-`--repetitions 3` records three repeats. The default small dataset suits a
-two-core/4 GB laptop; see [methodology and actual Linux/Windows results](docs/BENCHMARKS.md).
-Do not interpret process-only recovery as power-loss durability.
+**Release status:** 0.1.0 development identifier. Native Phase 7 build/test,
+install/demo and packaging verified on Linux and on the owner's Windows
+system. Phase 7 hosted CI passed per the owner; Phase 8 hosted CI and public version publication are pending.
 
-## Install, demo and packaging (Phase 7)
-
-After a Release build with Python available:
-
-```powershell
-cmake --install build-phase7-release --prefix ./install-phase7
-python .\install-phase7\share\atlasdb\tools\demo.py --exe .\install-phase7\bin\atlasdb.exe --work-dir .
-cpack --config build-phase7-release/CPackConfig.cmake -C Release -B dist
-```
-
-Use the matching build directory name; for a full copy/paste walkthrough,
-see [installation, health checks, backups and isolated Docker](docs/DEPLOYMENT.md).
-The demo creates its own temporary data; it never opens your existing database.
-The optional container is for private local access via docker exec, not a
-public TCP service. No Docker installation is needed for the native demo.
-Release ZIPs require compatible runtime libraries and are not portable
-across arbitrary systems. Review licensing before making a public release.
-
-## Engineering plan
-
-- [Architecture and threat model](ARCHITECTURE.md)
-- [Roadmap and acceptance criteria](ROADMAP.md)
-- [Current verified state](PROJECT_STATE.md)
-- [WAL v1 storage format](docs/STORAGE_FORMAT.md)
-- [Binary TCP protocol v1](docs/PROTOCOL.md)
-- [Test evidence](docs/TEST_REPORT.md)
-- [Benchmark methodology and results](docs/BENCHMARKS.md)
-- [Reliability and security review](docs/RELIABILITY_REVIEW.md)
-- [Development rules](AGENTS.md)
-- [Changelog](CHANGELOG.md)
-
-Planned first release: single-node key-value access, expiry, a checksummed persistent log, recovery, bounded concurrent TCP clients, and real statistics. Online LSM storage, cache and Bloom filters are later milestones, gated on correctness. No SQL, replication, transactions or public writable database service is intended for v0.1.
+**License:** [MIT](LICENSE). Selected for the portfolio project; verify distribution rights before publishing.

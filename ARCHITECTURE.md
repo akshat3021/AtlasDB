@@ -1,4 +1,4 @@
-# Architecture — Phase 3 implementation and future design
+# AtlasDB architecture — single-node storage and recovery
 
 ## Decisions
 
@@ -8,10 +8,10 @@
 | Build | CMake >= 3.20, CTest | Native Windows/Linux generators; developer builds use at most two jobs by default in examples. |
 | Tests | Dependency-free test executables + CTest | No downloads or heavyweight framework; explicit nonzero failures even with NDEBUG. Adopt a framework later only if warranted. |
 | Primary index | unordered_map<string, Value> with owned bytes and optional deadline-index iterator | Expected O(1) CRUD, worst-case O(n); O(total stored bytes + map overhead) RAM. |
-| Persistence | Single append-only checksummed WAL + in-memory map | Easy to reason about and replay; startup time and disk use grow with log. No compaction initially. |
+| Persistence | Single append-only checksummed WAL + in-memory map | Easy to reason about and replay; startup time and disk use grow with log. Offline derived checkpoint compaction only; no WAL retirement. |
 | Server | Nonblocking TCP + bounded thread-per-client slots; OS-specific socket adapters | No Asio dependency initially. Saturation, idle connections and partial I/O need explicit handling. |
 | Synchronization | Single database mutex for mutations, expiry and reads | Serializes requests at the storage boundary, especially disk sync; choose simplicity over parallelism first. |
-| Deployment | Local standalone executable | No containers or network services needed for development. Docker/client SDK/promotional UI only later. |
+| Deployment | Local standalone executable | Native executable; optional isolated Docker and Python client. No public server. |
 
 ## Components and direction
 
@@ -35,7 +35,7 @@ Phase 1 implemented: Engine in engine.hpp/engine.cpp; parser, dispatcher and ses
 
 SET validates key and value sizes, key count and total payload before allocation. Overwrite subtracts the old value size but retains the key cost; only a successful insertion or swap updates accounting. Payload arithmetic uses remaining capacity before addition. A replacement string is allocated before swap so allocation failure leaves the old value intact. The engine reports allocation/length errors as INTERNAL_ERROR for SET/GET; allocation failure injection is not yet tested. Counters saturate instead of wrapping. Allocation overhead, rehashing, temporary copies and parser buffers mean payload is not an RSS bound.
 
-The CLI, dispatcher, in-memory engine, WAL and TCP server now exist. Expiry and online LSM storage remain planned.
+The CLI, dispatcher, in-memory engine, WAL, TCP server, TTL and derived offline SSTables now exist. Online LSM remains out of scope.
 
 Phase 2 implemented: wal_codec.cpp provides explicit little-endian versioned frame encoding, CRC and bounded prefix validation. wal.cpp owns a stable directory lock and native WAL handle, replays before serving, and performs native write/sync/truncate operations. Engine optionally owns Wal; in-memory mode is unchanged. SET stages a node or replacement under the mutex before append, then commits or rolls back without allocation; DELETE appends before erase. Sync mode is default; buffered mode omits per-record sync. All read/write operations fail closed on uncertain I/O until recovery; STATS exposes last confirmed state and unhealthy flag. A mutation whose response is lost may have applied. No exactly-once delivery, multi-key transactions or certified power-loss guarantee. See docs/STORAGE_FORMAT.md for format, repair and path assumptions.
 
@@ -95,4 +95,69 @@ and RELIABILITY_REVIEW.md under docs.
 | Unauthenticated access | Loopback binding; isolated demos or authenticated gateway only. No user values in logs. |
 | Hash collisions / poisoned workloads | Bounds first; no hostile-tenant claim; measure before adding collision-resistant hashing. |
 
-No production-readiness, ACID, power-loss durability or benchmark claims are authorized by this document.
+See the measured benchmark report and verification report for workload-specific evidence. This design does not claim production readiness, multi-key ACID transactions or power-loss durability.
+
+
+## Mutation and recovery flow
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as TCP worker
+    participant E as Engine
+    participant W as WAL
+    C->>S: SET (framed binary)
+    S->>E: Dispatch validated arguments
+    Note over E: Lock; expiry sweep; validate limits; stage change
+    E->>W: Encode and append checksummed record
+    alt sync mode
+        W->>W: Native file sync
+    else buffered mode
+        Note over W: No per-record sync
+    end
+    alt append and required sync succeed
+        W-->>E: OK
+        Note over E: Publish committed state; unlock
+        E-->>S: OK
+        S-->>C: Response frame
+    else failed or full
+        W-->>E: Error
+        Note over E: Undo staged mutation; fail closed on uncertain I/O
+        E-->>S: Error
+        S-->>C: Error response
+    end
+```
+
+For an existing SET the replacement bytes are staged before the append;
+for a new SET the temporary map entry is invisible to peers while the mutex
+is held. An uncertain append/sync error may have left a complete record on
+disk. A later reopen can replay it even if the client never got OK.
+
+```mermaid
+flowchart TD
+    Start["Open explicit data directory"] --> Lock["Acquire exclusive lifetime lock"]
+    Lock --> Header["Validate log header and byte quota"]
+    Header --> Records["Read bounded records in sequence"]
+    Records --> Decision{"Record status"}
+    Decision -->|Valid| Apply["Replay mutation at recorded time"]
+    Apply --> Records
+    Decision -->|Incomplete final record| Repair["Truncate incomplete tail"]
+    Decision -->|Complete invalid record| Reject["Reject startup"]
+    Decision -->|Clean end| Expiry["Sweep expired keys at current time"]
+    Repair --> Expiry
+    Expiry --> Serve["Start serving"]
+```
+
+Offline checkpoint publication writes and validates a temporary table,
+publishes the new manifest, then reclaims superseded checkpoint files.
+The live map remains WAL-derived. Tests exercise process-exit cut points;
+they are not physical power-loss certification.
+
+## Operational layer
+
+Phase 7 adds CMake runtime installation/CPack ZIP, the installed
+`tools/demo.py` and `tools/healthcheck.py`, and a separate optional
+container. The server remains bound to loopback. The container runs as
+UID/GID 10001, with a private named volume and no published ports; the
+documented invocation also uses network isolation, read-only root and
+dropped capabilities. Docker runtime/hosted CI evidence is a separate gate.

@@ -47,9 +47,11 @@ endif()
 
 # Runtime-only install; scripts are portable Python source, not executables.
 install(TARGETS atlasdb RUNTIME DESTINATION bin)
+install(FILES LICENSE DESTINATION .)
 install(FILES tools/atlas_client.py tools/healthcheck.py tools/demo.py
     DESTINATION share/atlasdb/tools)
-install(FILES README.md ARCHITECTURE.md CHANGELOG.md docs/PROTOCOL.md
+install(FILES docs/RUNTIME.md DESTINATION share/atlasdb RENAME README.md)
+install(FILES ARCHITECTURE.md CHANGELOG.md docs/PROTOCOL.md
     docs/STORAGE_FORMAT.md docs/SSTABLE_FORMAT.md docs/DEPLOYMENT.md
     docs/RELIABILITY_REVIEW.md docs/BENCHMARKS.md docs/TEST_REPORT.md
     DESTINATION share/atlasdb/docs)

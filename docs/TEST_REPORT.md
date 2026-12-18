@@ -1,3 +1,51 @@
+# Verification report — Phase 8 (2026-12-18)
+
+Owner Phase 7 native Windows log: GCC 14.2 MinGW Release configured/built
+successfully; 79/79 in 85.42s; installed demo printed all three PASS lines
+and cleanup; CPack generated AtlasDB-0.1.0-Windows-AMD64.zip (149,441 bytes).
+Owner then reported success pushing Phase 7 and confirmed all GitHub
+Actions jobs, including Docker, passed. No remote run IDs/logs independently
+inspected. Phase 8 hosted and native Windows verification pending.
+
+Local Phase 8 changes: documentation and native packaging metadata
+(MIT notice and runtime-specific README); install smoke verifies both.
+No change to engine, protocol, WAL, SSTables or application code. Reconfigured
+existing Linux GCC 14.2.0 / CMake 3.31.10 builds and rebuilt with two jobs.
+Full CTest with Python required and --no-tests=error:
+
+| Configuration | Cases | Time (real) |
+|---|---:|---:|
+| Debug | 82/82 | 10.33s |
+| Release | 82/82 | 9.98s |
+| ASan/UBSan (leaks disabled) | 82/82 | 11.75s |
+
+Actual commands (from repo root): cmake -S . -B build-phase7-debug
+(and release/sanitize variants retaining configuration and Python flag);
+cmake --build <build> --parallel 2; ctest --test-dir <build>
+--output-on-failure --no-tests=error. Sanitizer environment:
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1.
+
+CPack Linux runtime rebuilt and extracted, MIT notice byte-for-byte matched, runtime README relative links verified, installed demo passed again.
+
+Documentation verification: local links in README, architecture and usage
+reference resolve in source; documented CLI sequence executed successfully.
+Reviewed Phase 7 ZIP vs Phase 8 source to ensure core code unchanged.
+All raw benchmark JSON files checked: 65 cases / 364,000 measured operations,
+all successful counts match raw sample counts, throughput recomputed,
+nearest-rank percentiles match, each of 20 persistent cases marked verified.
+README Linux medians recalculated. Scope: prior Phase 6 short local workloads,
+not a new benchmark or production guarantee.
+
+Source review covered engine mutation staging, WAL ownership and replay,
+TCP framing/partial I/O/limits, checkpoint manifest publication, packaging
+and docs. No full leak detection, TSAN, fuzz/soak, power-loss or independent
+security certification. Docker CLI/daemon unavailable locally; Phase 8 hosted
+CI and Windows re-test needed. MIT selected at owner request; confirm rights
+and repo visibility before public version publication. No remote push or release
+performed by workspace.
+
+---
+
 # Verification report — Phase 7 (2026-12-18)
 
 Phase 6 owner evidence: Windows Release 76/77 in 214.00 s; bench.math
