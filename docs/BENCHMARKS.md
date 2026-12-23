@@ -84,7 +84,7 @@ remove only after all child processes exit.
 2026-12-18, x86_64 Linux, AMD EPYC 9V74, 9 logical CPUs reported, ~9.73 GiB
 reported physical memory, GNU 14.2.0 Release, Python 3.12.16, CMake 3.31.10,
 Unix Makefiles. Workspace filesystem ext-family; underlying medium unknown.
-These are **not** owner laptop figures. No concurrent build/test run was
+These are Linux workspace measurements. No concurrent build/test run was
 intentionally scheduled during timed workloads.
 
 Commands actually executed (from repository root):
@@ -152,12 +152,12 @@ not equivalent to end-to-end TCP.
 
 ## Interpretation
 
-In this experiment the 256-key single-client buffered write median was 42.2x the sync write median; the modes do not have equivalent durability. Two clients improved mixed memory throughput; four/eight reduced it and increased tail latency. That is an observed local result, not proof that the engine mutex alone caused the reduction (Python, scheduling and loopback also matter). Large-data recovery took longer than small in the measured cases, but one repeat and warm cache do not establish a scaling law. No throughput minimum, production reliability, physical power-loss or comparison against Redis/RocksDB is asserted. Owner Windows results remain pending; cite the exact workload, platform and durability in any resume claim.
+In this experiment the 256-key single-client buffered write median was 42.2x the sync write median; the modes do not have equivalent durability. Two clients improved mixed memory throughput; four/eight reduced it and increased tail latency. That is an observed local result, not proof that the engine mutex alone caused the reduction (Python, scheduling and loopback also matter). Large-data recovery took longer than small in the measured cases, but one repeat and warm cache do not establish a scaling law. No throughput minimum, production reliability, physical power-loss or comparison against Redis/RocksDB is asserted. Windows measurements are reported separately below.
 
 
-## Owner Windows baseline (2026-12-18)
+## Windows baseline (2026-12-18)
 
-Owner-provided raw [JSON report](benchmarks/windows-pentium-release.json).
+Raw [JSON report](benchmarks/windows-pentium-release.json).
 Windows 10 build 19045, GCC/MinGW-w64 14.2.0 Release, Python 3.12.10,
 two logical CPUs, 4,194,508,800 bytes physical memory reported; storage
 medium unspecified. One repeat, 256 keys, 128-byte values; same settings

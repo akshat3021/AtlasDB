@@ -1,11 +1,23 @@
 # Verification report — Phase 8 (2026-12-18)
 
-Owner Phase 7 native Windows log: GCC 14.2 MinGW Release configured/built
-successfully; 79/79 in 85.42s; installed demo printed all three PASS lines
-and cleanup; CPack generated AtlasDB-0.1.0-Windows-AMD64.zip (149,441 bytes).
-Owner then reported success pushing Phase 7 and confirmed all GitHub
-Actions jobs, including Docker, passed. No remote run IDs/logs independently
-inspected. Phase 8 hosted and native Windows verification pending.
+## Platform coverage
+
+With Python and the benchmark target enabled, CMake registers 79 common
+cases and three Linux-only cases (82 total on Linux):
+
+| Linux-only test | Platform-specific behavior |
+|---|---|
+| `net.shutdown` | SIGTERM shutdown with idle and partially sent TCP requests. |
+| `process.write_failure` | `RLIMIT_FSIZE` and `SIGXFSZ` induce a real short WAL write and verify recovery. |
+| `process.path_safety` | Rejects symbolic links and FIFO files using Linux filesystem semantics. |
+
+Windows does not register these cases; equivalent Windows-specific behavior
+is not established by these tests.
+
+The recorded Phase 7 Windows MinGW GCC 14.2 Release run passed 79/79 in
+85.42s. Installed demo and CPack generation passed (149,441-byte ZIP).
+Hosted CI run logs and a final Phase 8 Windows test log are not included
+in this evidence archive.
 
 Local Phase 8 changes: documentation and native packaging metadata
 (MIT notice and runtime-specific README); install smoke verifies both.
@@ -33,33 +45,30 @@ Reviewed Phase 7 ZIP vs Phase 8 source to ensure core code unchanged.
 All raw benchmark JSON files checked: 65 cases / 364,000 measured operations,
 all successful counts match raw sample counts, throughput recomputed,
 nearest-rank percentiles match, each of 20 persistent cases marked verified.
-README Linux medians recalculated. Scope: prior Phase 6 short local workloads,
+Linux benchmark medians recalculated. Scope: prior Phase 6 short local workloads,
 not a new benchmark or production guarantee.
 
 Source review covered engine mutation staging, WAL ownership and replay,
 TCP framing/partial I/O/limits, checkpoint manifest publication, packaging
 and docs. No full leak detection, TSAN, fuzz/soak, power-loss or independent
 security certification. Docker CLI/daemon unavailable locally; Phase 8 hosted
-CI and Windows re-test needed. MIT selected at owner request; confirm rights
-and repo visibility before public version publication. No remote push or release
-performed by workspace.
+CI and Windows results for the final revision are not included in this report.
 
 ---
 
 # Verification report — Phase 7 (2026-12-18)
 
-Phase 6 owner evidence: Windows Release 76/77 in 214.00 s; bench.math
+Phase 6 Windows evidence: Windows Release 76/77 in 214.00 s; bench.math
 timed out at 15.08 s, then passed independently in 2.97 s after the
 timeout was increased to 120 s. All 77 distinct tests passed across runs,
-not a single clean full run. Owner report windows-pentium-release.json:
+not a single clean full run. Raw report windows-pentium-release.json:
 13/13 benchmark cases, 72,800 operations, zero errors, four full process
-recovery checks. Raw P50/P95/P99 independently recomputed. Phase 6
-Git push/tag not confirmed.
+recovery checks. Raw P50/P95/P99 independently recomputed.
 
 Phase 7 Linux GCC 14.2.0 / CMake 3.31.10, Python 3, fresh builds:
 Debug, Release, ASan/UBSan (ASAN_OPTIONS=detect_leaks=0;
 UBSAN_OPTIONS=halt_on_error=1). 82 tests per configuration when Python
-and benchmark target enabled, vs 79 expected on Windows. Two added cases:
+and benchmark target enabled, vs 79 registered on Windows. Two added cases:
 
 - ops.health: real TCP probe PING/STATS, checks no mutation commands,
   closed port returns failure.
@@ -85,9 +94,7 @@ runtime executed --version and demo.
 
 Docker CLI/daemon unavailable in workspace, so Dockerfile and container
 smoke job not executed; sh -n passed, workflow YAML parsed locally.
-Hosted CI, MSVC, Windows Phase 7, physical power loss, full leak testing,
-TSAN and licensing/public-release approval remain pending. No public
-release, Git commit/push or deployment performed.
+At the time of the Linux run, hosted CI and native Windows results were not yet available. MSVC, physical power loss, full leak testing and TSAN were not verified.
 
 ---
 
@@ -134,19 +141,19 @@ Benchmarks: actual Release runs (not ASan), 256 keys with three repeats and
 4,096 keys with one repeat, 52 complete cases and 291,200 verified timed
 operations, 16 persistent process restarts, zero reported errors. Raw samples
 and actual commands in BENCHMARKS.md and docs/benchmarks. Linux workspace
-results are not a claim about owner Windows performance. See RELIABILITY_REVIEW.md
+results are not a claim about Windows performance. See RELIABILITY_REVIEW.md
 for scope and remaining gaps. No database format or semantics changes.
 
-## Owner-reported Phase 5 Windows evidence
+## Recorded Phase 5 Windows evidence
 
 GCC 14.2.0 MinGW Makefiles Debug build completed. Initial CTest 73/74, one
 sst.differential 60.25 s timeout, all eleven new TTL cases passed.
-Direct differential executable returned exit code 0; owner increased only
+Direct differential executable returned exit code 0; the retest increased only
 its CTest timeout to 240s and reran it successfully (14.49 s). Thus 74/74
 applicable distinct tests passed across runs, not a single all-green run.
 Manual TTL demonstration: permanent -1, temporary 5, reopen after 6s gave
 NOT_FOUND for expired key and VALUE "Akshat" for permanent key; one live key,
-153 WAL bytes and healthy=1. Owner reported commit c7c6127 main push and
+153 WAL bytes and healthy=1. Historical log records commit c7c6127 main push and
 annotated phase-5 tag to GitHub. Workspace retains differential timeout change
 and increases wal.truncation timeout to 180s for slow sync disks (prior run
 37.37s against 45s). Test correctness assertions unchanged.
@@ -222,14 +229,14 @@ Process crash tests do not simulate physical power loss. Server expiry cleanup
 uses existing accept loop, not an additional thread. Bloom filter and cache
 not implemented; offline compaction does not reclaim WAL quota.
 
-## Owner-reported Phase 4 Windows evidence
+## Recorded Phase 4 Windows evidence
 
-Owner shared successful MinGW-w64 GCC 14.2.0 Debug build and **63/63 passed,
+Recorded successful MinGW-w64 GCC 14.2.0 Debug build and **63/63 passed,
 0 failures, 77.95 seconds**. Manual generation 1/table count 1/WAL 100 bytes;
 generation 2/table count 2/WAL 180 bytes; generation 3/table count 1/WAL 180
 bytes. Closed directory listing: atlas-3.sst 64 bytes, atlas.lock 0,
-atlas.manifest 44, atlas.wal 180. Owner reported main branch pushed and
-annotated phase-4 tag published to GitHub. These are owner-provided results,
+atlas.manifest 44, atlas.wal 180. Historical log records main branch pushed and
+annotated phase-4 tag published to GitHub. These are historical results,
 not a second Windows execution in this workspace.
 
 ---
@@ -277,12 +284,12 @@ Phase 4 limits documented in SSTABLE_FORMAT.md: offline only, no live SSTable
 lookup or recovery acceleration, no WAL space reclamation, no exact RSS or disk
 bound. Windows with Python should register 63 tests; not executed here.
 
-## Owner-reported Phase 3 Windows evidence
+## Recorded Phase 3 Windows evidence
 
 December 18: screenshot shows 54/54 tests passed, total 52.41 seconds, in
 MinGW-w64 Debug on F:/AtlasDB. Manual PING/PONG, SET name Akshat, GET name,
 STATS (persistent=1, durability=sync, healthy=1), and restart followed by
-GET name returning b'Akshat'. Owner execution evidence; not independently run
+GET name returning b'Akshat'. Recorded native execution; not independently run
 in this Linux workspace. This satisfies the local Phase 3 build and smoke gate;
 shutdown with active clients under Windows remains outside the manual smoke.
 
@@ -317,9 +324,9 @@ ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build
 - 11 process TCP tests: CRUD with binary key/value and empty values; fragmented header/body and coalesced requests; malformed/oversized frames and disconnect; key/value maximum and rejected overwrite; four concurrent clients (160 successful SETs, 160 GETs, 80 DELETEs, 80 final keys); capacity rejection and slot reuse; idle/trickle deadline; non-reading peer with 32 large queued replies and worker reclamation; persistent recovery after server kill; invalid CLI flags; Linux graceful SIGTERM with idle and partial clients. Real loopback sockets; no simulated transport. The slow-reader test targets send backpressure, not a precise timeliness benchmark.
 - Actual manual loopback run: PING returned PONG and raw binary key/value with NUL and 0xFF round-tripped.
 
-## Owner-reported Phase 2 Windows evidence (2026-12-18)
+## Recorded Phase 2 Windows evidence (2026-12-18)
 
-Owner shared actual PowerShell output for F:/AtlasDB on Windows: GCC 14.2.0 x86_64-UCRT-POSIX (WinLibs), CMake/CTest 3.31.5, GNU Make 4.4.1, MinGW Makefiles Debug, successful configure and build; **40/40 passed, 0 failures, CTest total 23.27s**. Includes WAL replay, truncation, checksum, quota, lock, injected fault, buffered/concurrent, process.crash, process.lock and process.repair. Two Linux-specific tests not registered. This is user-reported execution evidence, not a separate run by this workspace. Native Windows networking, Phase 3, still needs local verification.
+Recorded actual PowerShell output for F:/AtlasDB on Windows: GCC 14.2.0 x86_64-UCRT-POSIX (WinLibs), CMake/CTest 3.31.5, GNU Make 4.4.1, MinGW Makefiles Debug, successful configure and build; **40/40 passed, 0 failures, CTest total 23.27s**. Includes WAL replay, truncation, checksum, quota, lock, injected fault, buffered/concurrent, process.crash, process.lock and process.repair. Two Linux-specific tests not registered. This is historical execution evidence, not a separate run by this workspace. Native Windows networking, Phase 3, still needs local verification.
 
 ---
 

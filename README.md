@@ -11,13 +11,11 @@ and local-only.
 [Quick start](#quick-start) · [Architecture](#architecture) ·
 [Performance](#measured-performance) · [Engineering notes](#engineering-notes)
 
-| 82/82 Linux tests | 79/79 Windows tests | 364,000 measured operations |
-| :---: | :---: | :---: |
-| Debug, Release, ASan/UBSan* | Native MinGW Release | 65 Phase 6 benchmark cases |
+### Storage-engine highlights
 
-*Linux sanitizer checks ran with leak detection disabled. Windows test
-counts are from the owner’s Phase 7 log. Benchmark operations refer to
-the previously recorded Phase 6 runs, not regression tests or a workload SLA.
+- **Write-ahead logging:** checksummed records, configurable durability and ordered replay.
+- **Crash recovery:** incomplete-tail repair, corruption detection and recovery after process termination.
+- **SSTable checkpoints:** immutable sorted tables, sparse indexing, tombstones and offline compaction.
 
 ## What it does
 
@@ -146,27 +144,30 @@ sanitizers): [usage reference](docs/USAGE.md).
 
 ## Measured performance
 
-These are **actual short local Phase 6 Release workloads**, not a comparison
-to other databases or promised capacity. Each case initially has 256 keys
-and 128-byte values. Direct operation timings include validation and
-benchmark bookkeeping; TCP results include protocol/client overhead.
+Historical Windows baseline (18 December 2026): Windows 10 build 19045,
+Intel dual-core laptop, approximately 4 GiB RAM, MinGW GCC 14.2.0 Release,
+Python 3.12.10. One run per case, initially 256 keys with 128-byte values;
+storage medium unspecified. Direct timings include validation and benchmark
+bookkeeping; TCP timings include client and protocol overhead.
 
-| Workload (ops/s) | Linux workspace median of 3 | Windows laptop, 1 run |
-|---|---:|---:|
-| Direct read | 7,725,847 | 850,326 |
-| Direct write | 6,072,597 | 765,263 |
-| Direct mixed | 6,845,789 | 1,429,184 |
-| TCP memory mixed, 1 client | 29,578 | 6,772 |
-| TCP memory mixed, 8 clients | 13,412 | 11,985 |
-| TCP buffered write | 36,134 | 6,894 |
-| TCP synchronous write | 857 | 19.5 |
+| Workload | Clients | Operations | Throughput (ops/s) | P95 (ms) |
+|---|---:|---:|---:|---:|
+| Direct memory read | 1 | 20,000 | 850,325.7 | 0.0010 |
+| Direct memory write | 1 | 20,000 | 765,263.2 | 0.0013 |
+| Direct memory mixed | 1 | 20,000 | 1,429,183.9 | 0.0006 |
+| Tcp memory mixed | 1 | 2,000 | 6,772.3 | 0.1536 |
+| Tcp memory mixed | 8 | 2,000 | 11,985.2 | 0.3084 |
+| Tcp buffered write | 1 | 200 | 6,894.0 | 0.1819 |
+| Tcp sync write | 1 | 200 | 19.5 | 111.1477 |
 
-Windows: Intel dual-core laptop, approximately 4 GiB RAM, MinGW GCC 14.2;
-peak server working set 4.48 MiB across these small cases, all four persistent
-process-reopen checks passed. Linux measurements ran on a different shared
-workspace. Results are not controlled cross-hardware comparisons. The
-buffered/sync throughput difference comes with different acknowledgment
-and durability guarantees.
+Buffered writes acknowledge without a per-write durable sync; synchronous
+writes wait for native file synchronization. The measured difference reflects
+these distinct durability policies, not equivalent guarantees. Process-kill
+recovery passed in all four persistent cases; physical power-loss safety is
+not certified. These short workloads are not a production capacity estimate.
+Linux results are documented separately because hardware and repetition
+methodology differ. The raw Windows report records a development working
+tree, not the final release commit.
 
 [Methodology, raw reports and reproducibility](docs/BENCHMARKS.md).
 
@@ -193,8 +194,15 @@ The runtime ZIP contains the executable, client tools and documentation;
 it requires compatible system/compiler runtime libraries. See
 [deployment](docs/DEPLOYMENT.md) for the installed demo, native runtime
 requirements, backup procedure and optional private Docker configuration.
-The repository workflow tests Windows/Linux and builds package artifacts;
-the owner reported all Phase 7 jobs passed (including Docker); Phase 8 results must be inspected separately.
+The repository workflow tests Windows/Linux, builds package artifacts and runs an isolated container smoke test. See [GitHub Actions](https://github.com/akshat3021/AtlasDB/actions) for commit-specific results.
+
+## Testing and reliability
+
+Recorded native suites passed 82/82 on Linux and 79/79 on Windows.
+Linux registers three additional platform-specific cases: `net.shutdown`,
+`process.write_failure` and `process.path_safety`. Linux ASan/UBSan runs
+used leak detection disabled. See [test evidence](docs/TEST_REPORT.md) for
+configurations, historical results and remaining verification limits.
 
 ## Engineering notes
 
@@ -223,8 +231,6 @@ by checkpointing. Process-kill recovery is not certified power-loss safety.
 No automatic mutation retries. See [reliability review](docs/RELIABILITY_REVIEW.md)
 for residual risks.
 
-**Release status:** 0.1.0 development identifier. Native Phase 7 build/test,
-install/demo and packaging verified on Linux and on the owner's Windows
-system. Phase 7 hosted CI passed per the owner; Phase 8 hosted CI and public version publication are pending.
+**Release:** [v0.1.0](https://github.com/akshat3021/AtlasDB/releases/tag/v0.1.0).
 
-**License:** [MIT](LICENSE). Selected for the portfolio project; verify distribution rights before publishing.
+**License:** [MIT License](LICENSE).

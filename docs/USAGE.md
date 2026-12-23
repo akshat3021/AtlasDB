@@ -17,7 +17,7 @@ ctest --test-dir build --output-on-failure
 ./build/atlasdb
 ```
 
-Windows (PowerShell with GCC 14.2.0 MinGW-w64 and CMake on PATH, matching owner setup):
+Windows (PowerShell with GCC 14.2.0 MinGW-w64 and CMake on PATH):
 
 ```powershell
 cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Debug

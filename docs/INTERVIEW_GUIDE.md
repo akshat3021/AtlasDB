@@ -44,7 +44,7 @@ database, not a production distributed system.
 | Does compaction shrink the WAL? | No. It merges derived checkpoint tables; the live map and startup recovery still depend on the full WAL. | `Engine::checkpoint` |
 | How does manifest publication help? | Readers identify the current generation from a validated manifest; publish the new table and manifest before reclaiming older files. | `sst::publish` |
 | How do you bound resources? | Limits for key/value bytes, total logical payload, count, WAL, frame size and connection slots; metadata/copies and OS sync are not hard bounded by those values. | `include/atlasdb/engine.hpp`, server options |
-| How did you verify? | Real process kill/replay, randomized differential model, CRC/format fixtures, faults, TCP fragmentation/concurrency, release tests with explicit failures. Windows 79/79 and Linux 82/82 Phase 7. | `docs/TEST_REPORT.md` |
+| How did you verify? | Real process kill/replay, randomized differential model, CRC/format fixtures, faults, TCP fragmentation/concurrency, release tests with explicit failures. Windows 79/79 and Linux 82/82 (three Linux-only cases). | `docs/TEST_REPORT.md` |
 | What does P95 mean? | 95% of measured samples are no greater than nearest-rank percentile; doesn't mean a guarantee of request completion within that value. | `tools/benchmark.py` |
 | Why does sync throughput differ? | Per-write OS sync and serialized engine lock are plausible contributors; don't attribute the entire effect to a particular disk without profiling. | `docs/BENCHMARKS.md` |
 | Why not public deployment? | No authentication/TLS/tenant isolation, local clients can mutate. Loopback and private isolated container are the intended scope. | `docs/DEPLOYMENT.md` |
@@ -68,12 +68,12 @@ They can concurrently read socket bytes, but the engine mutex serializes
 database operations. Thus throughput can improve initially with overlapping
 network I/O yet suffer when lock, scheduler or storage dominates.
 
-**Benchmark:** On owner's Windows Phase 6 run, buffered write 6,894 ops/s,
+**Benchmark:** In the recorded Windows benchmark, buffered write 6,894 ops/s,
 sync write 19.5 ops/s (roughly 354x in this specific 200-write workload).
 This reflects different acknowledgment/durability modes. Do not use this
 as a general performance ratio or as equivalent durability.
 
-## 4 independent exercises (owner completes)
+## 4 independent exercises
 
 1. Explain the flow from Python client through `decode_request` to `Engine::set`
    without reading the answer. Draw the header and one SET frame.

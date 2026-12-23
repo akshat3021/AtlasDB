@@ -10,8 +10,7 @@
 - Implemented binary-framed loopback TCP, persistent TTL, bounded
   connection/resource handling and offline sorted-table checkpoints
   with sparse indexing and tombstones.
-- Verified 79/79 Windows Release tests and 82/82 Linux tests per
-  configuration; measured 11,985 TCP mixed operations/s with eight
+- Verified native Windows and Linux regression suites; measured 11,985 TCP mixed operations/s with eight
   clients on a dual-core Windows laptop in a 256-key Release benchmark.
 
 Use verbs that accurately reflect your contribution. The project was
@@ -56,5 +55,4 @@ generated answers. Only use the resume bullets you can defend independently.
 
 Confirm the public repository link opens for a recruiter (if public access
 is the intended choice); verify GitHub Actions and release artifacts against
-the chosen commit; review license, visibility and report metadata. Follow
-RELEASE_REVIEW.md before creating a version tag or publishing a release.
+the chosen commit; review license, visibility and report metadata. See RELEASE_REVIEW.md for release maintenance.

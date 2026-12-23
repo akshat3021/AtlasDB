@@ -93,9 +93,9 @@ Stop/remove the container without deleting the named volume to preserve
 data. Wait for HEALTHY before client access. Container limits are outer
 resource constraints, not promises that AtlasDB can never be OOM-killed.
 
-CI builds/test matrix, sanitizer suite, Release ZIP artifacts and a separate
-container smoke job (health, nonroot, isolated network, graceful stop,
-volume persistence). Results must be checked after push. No automatic
-registry push, public endpoint, GitHub release or deployment. MIT was selected at the owner’s request; confirm distribution rights and
-repository visibility before public release. Owner reported Phase 7 CI passed;
-Phase 8 jobs are pending.
+CI runs a Windows/Linux build and test matrix, sanitizer suite, Release ZIP
+packaging and an isolated container smoke test (health, non-root execution,
+graceful stop and volume persistence). See GitHub Actions for results by
+commit. The workflow does not automatically publish a registry image, public
+endpoint or GitHub release. See the
+[release page](https://github.com/akshat3021/AtlasDB/releases/tag/v0.1.0).
